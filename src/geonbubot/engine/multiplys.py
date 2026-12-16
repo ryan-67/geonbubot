@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from geonbubot.engine.bridge import engine_available
 from geonbubot.models.features import (
@@ -76,6 +77,7 @@ def search_moves(
                 deadline,
                 net,
                 state,
+                _opp_weights(state.opp_species, opp_ids),
             )
         except _Budget:
             break
@@ -102,16 +104,49 @@ def _root_scores(
     deadline: float,
     net: LoadedNet | None,
     public: PublicState,
+    opp_weights: list[float],
 ) -> list[float]:
     scores: list[float] = []
     for our in our_ids:
-        total = 0.0
-        for opp in opp_ids:
-            total += _pair_value(
-                poke_engine, engine_state, our, opp, our_ids, opp_ids, depth, deadline, net, public
+        scores.append(
+            _weighted_opp(
+                poke_engine,
+                engine_state,
+                our,
+                opp_ids,
+                opp_weights,
+                our_ids,
+                depth,
+                deadline,
+                net,
+                public,
             )
-        scores.append(total / len(opp_ids))
+        )
     return scores
+
+
+def _weighted_opp(
+    poke_engine: object,
+    engine_state: object,
+    our: str,
+    opp_ids: list[str],
+    opp_weights: list[float],
+    our_ids: list[str],
+    depth: int,
+    deadline: float,
+    net: LoadedNet | None,
+    public: PublicState,
+) -> float:
+    total = 0.0
+    mass = 0.0
+    for opp, weight in zip(opp_ids, opp_weights, strict=True):
+        total += weight * _pair_value(
+            poke_engine, engine_state, our, opp, our_ids, opp_ids, depth, deadline, net, public
+        )
+        mass += weight
+    if mass <= 0:
+        return 0.0
+    return total / mass
 
 
 def _pair_value(
@@ -139,7 +174,14 @@ def _pair_value(
             value = _leaf(nxt, net, public)
         else:
             value = _turn_value(
-                poke_engine, nxt, our_ids, opp_ids, depth - 1, deadline, net, public
+                poke_engine,
+                nxt,
+                our_ids,
+                opp_ids,
+                depth - 1,
+                deadline,
+                net,
+                public,
             )
         percent = float(group.percentage)
         weighted += percent * value
@@ -159,15 +201,58 @@ def _turn_value(
     net: LoadedNet | None,
     public: PublicState,
 ) -> float:
+    weights = _opp_weights(public.opp_species, opp_ids)
     best = -10.0
     for our in our_ids:
-        total = 0.0
-        for opp in opp_ids:
-            total += _pair_value(
-                poke_engine, engine_state, our, opp, our_ids, opp_ids, depth, deadline, net, public
-            )
-        best = max(best, total / len(opp_ids))
+        best = max(
+            best,
+            _weighted_opp(
+                poke_engine,
+                engine_state,
+                our,
+                opp_ids,
+                weights,
+                our_ids,
+                depth,
+                deadline,
+                net,
+                public,
+            ),
+        )
     return best
+
+
+def _opp_weights(species: str, opp_ids: list[str]) -> list[float]:
+    model = _cached_model()
+    if model is None:
+        return [1.0] * len(opp_ids)
+    return [float(model.weight(species, move)) for move in opp_ids]  # type: ignore[attr-defined]
+
+
+_MODEL: object | None = None
+_MODEL_TRIED = False
+
+
+def _cached_model() -> object | None:
+    global _MODEL, _MODEL_TRIED
+    if _MODEL_TRIED:
+        return _MODEL
+    _MODEL_TRIED = True
+    path: Path | None = None
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "data" / "opponent" / "gen6randombattle.json"
+        if candidate.is_file():
+            path = candidate
+            break
+    if path is None:
+        return None
+    try:
+        from geonbubot.belief.opponent import load_model
+
+        _MODEL = load_model(path)
+    except (OSError, ValueError):
+        _MODEL = None
+    return _MODEL
 
 
 def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> float:
