@@ -38,6 +38,44 @@ def test_default_search_is_deeper_than_one_ply() -> None:
     assert choice.index == 0
 
 
+def test_life_orb_damage_is_higher_than_no_item() -> None:
+    import poke_engine
+
+    from geonbubot.belief.damage import _fraction, consistent_items
+
+    bare = _fraction(
+        poke_engine,
+        move="flamethrower",
+        attacker="charizard",
+        defender="blastoise",
+        attacker_types=("fire", "flying"),
+        defender_types=("water", "typeless"),
+        item="none",
+    )
+    orb = _fraction(
+        poke_engine,
+        move="flamethrower",
+        attacker="charizard",
+        defender="blastoise",
+        attacker_types=("fire", "flying"),
+        defender_types=("water", "typeless"),
+        item="lifeorb",
+    )
+    assert bare is not None and orb is not None
+    assert orb > bare
+    kept = consistent_items(
+        move="flamethrower",
+        attacker="charizard",
+        defender="blastoise",
+        attacker_types=("fire", "flying"),
+        defender_types=("water", "typeless"),
+        observed_fraction=orb,
+        items=("lifeorb", "none"),
+        tolerance=0.08,
+    )
+    assert kept == ("lifeorb",)
+
+
 def test_status_move_does_not_damage() -> None:
     growth = scripted_damage("growth", "bulbasaur", "grass", "squirtle", "water")
     assert growth == 0.0
