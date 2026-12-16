@@ -29,7 +29,7 @@ REPLAY_ORIGIN = "https://replay.pokemonshowdown.com"
 # rejected so the id is safe as a cache filename.
 _REPLAY_ID = re.compile(rf"^[a-z0-9-]*{BATTLE_FORMAT}-[0-9]+$")
 _USER_HASH_PREFIX = "geonbubot-user:v1:"
-_MAX_REQUESTS = 300
+_MAX_REQUESTS = 8000
 
 
 class ReplayFetchError(RuntimeError):
@@ -132,6 +132,7 @@ def fetch_replays(
     limit: int,
     min_rating: int | None = None,
     max_requests: int = 100,
+    min_interval: float = 1.0,
     client: PoliteClient | None = None,
 ) -> FetchReplaysResult:
     """Download up to ``limit`` full replays into ``cache_dir``.
@@ -145,7 +146,7 @@ def fetch_replays(
     if min_rating is not None and min_rating < 0:
         raise ValueError("min_rating must be >= 0.")
     _check_request_budget(max_requests)
-    http = client if client is not None else PoliteClient()
+    http = client if client is not None else PoliteClient(min_interval=min_interval)
     raw_dir = cache_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     cursor = _load_cursor(cache_dir / "state.json", min_rating)

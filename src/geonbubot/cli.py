@@ -140,8 +140,12 @@ def fetch_replays_cmd(
     ] = None,
     max_requests: Annotated[
         int,
-        typer.Option(min=1, max=300, help="Stop after this many HTTP requests."),
+        typer.Option(min=1, max=8000, help="Stop after this many HTTP requests."),
     ] = 100,
+    min_interval: Annotated[
+        float,
+        typer.Option(min=0.5, max=5.0, help="Seconds between requests. Floor is 0.5."),
+    ] = 1.0,
     cache: Annotated[
         Path,
         typer.Option(help="Cache directory. Gitignored. Raw replays stay here."),
@@ -154,6 +158,7 @@ def fetch_replays_cmd(
             limit=limit,
             min_rating=min_rating,
             max_requests=max_requests,
+            min_interval=min_interval,
         )
     except (ReplayFetchError, HttpError, ValueError) as exc:
         typer.echo(str(exc), err=True)

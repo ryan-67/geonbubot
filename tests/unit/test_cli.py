@@ -52,6 +52,7 @@ def test_fetch_replays_cli_passes_options(tmp_path: Path, monkeypatch: pytest.Mo
         limit: int,
         min_rating: int | None,
         max_requests: int,
+        min_interval: float = 1.0,
         client: object = None,
     ) -> FetchReplaysResult:
         captured["cache"] = cache
