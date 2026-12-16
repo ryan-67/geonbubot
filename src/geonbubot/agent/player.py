@@ -6,7 +6,9 @@ model, the net, or poke-engine raised.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
+from threading import Lock
 
 from poke_env.battle import AbstractBattle
 from poke_env.player import BattleOrder, Player
@@ -42,12 +44,27 @@ class GeonbuPlayer(Player):
         self.net = net
         self.search_ms = search_ms
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
+        self._choice_lock = Lock()
+        self._last_key: tuple[object, ...] | None = None
+        self._last_order: BattleOrder | None = None
 
-    def choose_move(self, battle: AbstractBattle) -> BattleOrder:
+    async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
+        # Search runs off the event loop. A second request for the same
+        # turn reuses the order instead of searching again.
         try:
-            return self._choose(battle)
+            return await asyncio.to_thread(self._choose_cached, battle)
         except Exception:
             return self._fallback(battle)
+
+    def _choose_cached(self, battle: AbstractBattle) -> BattleOrder:
+        key = _request_key(battle)
+        with self._choice_lock:
+            if key == self._last_key and self._last_order is not None:
+                return self._last_order
+            order = self._choose(battle)
+            self._last_key = key
+            self._last_order = order
+            return order
 
     def _choose(self, battle: AbstractBattle) -> BattleOrder:
         actions = _actions(battle)
@@ -72,6 +89,14 @@ class GeonbuPlayer(Player):
         if moves:
             return self.create_order(select_max_damage_move(moves))
         return self.choose_random_move(battle)
+
+
+def _request_key(battle: AbstractBattle) -> tuple[object, ...]:
+    moves = tuple(getattr(move, "id", "") for move in battle.available_moves)
+    switches = tuple(
+        normalize_name(getattr(pokemon, "species", "")) for pokemon in battle.available_switches
+    )
+    return (getattr(battle, "battle_tag", ""), int(battle.turn), moves, switches)
 
 
 def _order_for(player: GeonbuPlayer, battle: AbstractBattle, action: ActionOption) -> BattleOrder:
