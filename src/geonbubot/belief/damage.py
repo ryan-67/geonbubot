@@ -65,9 +65,7 @@ def _fraction(
     try:
         state = poke_engine.State(  # type: ignore[attr-defined]
             side_one=poke_engine.Side(  # type: ignore[attr-defined]
-                pokemon=[
-                    _mon(poke_engine, attacker, attacker_types, [normalize_name(move)], item)
-                ]
+                pokemon=[_mon(poke_engine, attacker, attacker_types, [normalize_name(move)], item)]
             ),
             side_two=poke_engine.Side(  # type: ignore[attr-defined]
                 pokemon=[_mon(poke_engine, defender, defender_types, ["tackle"], "none")]
