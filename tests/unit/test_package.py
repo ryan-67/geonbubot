@@ -7,7 +7,6 @@ import importlib
 import pytest
 
 from geonbubot import __version__
-from geonbubot.belief.posterior import update_posterior
 from geonbubot.eval.arena import run_match
 from geonbubot.ladder.session import play_ladder
 from geonbubot.models.policy import policy_logits
@@ -37,7 +36,6 @@ def test_subpackages_import(name: str) -> None:
 @pytest.mark.parametrize(
     ("fn", "milestone"),
     [
-        (update_posterior, "S3"),
         (search, "S8"),
         (policy_logits, "S6"),
         (run_match, "S4"),
