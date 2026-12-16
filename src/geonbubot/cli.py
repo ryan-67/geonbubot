@@ -8,19 +8,31 @@ interface stays stable, and they refuse to run until their session.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from poke_env import AccountConfiguration, ServerConfiguration
+from poke_env.player import Player
+from poke_env.player.baselines import SimpleHeuristicsPlayer
 
 from geonbubot import __version__
+from geonbubot.agent.baselines import MaxDamagePlayer, RandomLegalPlayer
+from geonbubot.agent.player import GeonbuPlayer
 from geonbubot.agent.smoke import format_smoke_result, play_baseline_battle
+from geonbubot.data.decisions import rows_from_cache
 from geonbubot.data.http import HttpError
 from geonbubot.data.probe import probe_replays, render_probe_markdown
 from geonbubot.data.replays import ReplayFetchError, fetch_replays
-from geonbubot.data.sets import SetDataError, fetch_sets, pinned_snapshot_dir
+from geonbubot.data.sets import SetDataError, fetch_sets, load_sets, pinned_snapshot_dir
 from geonbubot.env import showdown_settings
+from geonbubot.eval.arena import format_results_markdown, run_match
 from geonbubot.formats import BATTLE_FORMAT
+from geonbubot.ladder.session import play_ladder
+from geonbubot.models.net import LoadedNet, load_net, save_net
+from geonbubot.train.bc import train_policy
+from geonbubot.train.selfplay import run_selfplay
 
 app = typer.Typer(
     add_completion=False,
@@ -43,11 +55,6 @@ def callback(
     ] = False,
 ) -> None:
     """Learning agent for Pokémon Showdown gen6randombattle."""
-
-
-def _later(milestone: str, feature: str) -> None:
-    typer.echo(f"{feature} lands in {milestone}.", err=True)
-    raise typer.Exit(code=2)
 
 
 @app.command()
@@ -76,34 +83,168 @@ def smoke(
         raise typer.Exit(code=1)
 
 
-@app.command()
-def play() -> None:
-    """Play with the learned agent."""
-    _later("S7", "The agent loop")
+train_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Train the policy and value net.",
+)
+app.add_typer(train_app, name="train")
 
 
 @app.command()
-def ladder() -> None:
-    """Queue games on the public ladder."""
-    _later("S12", "Ladder play")
+def play(
+    games: Annotated[int, typer.Option(min=1, max=20)] = 1,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    weights: Annotated[Path | None, typer.Option()] = None,
+) -> None:
+    """Play the learning agent against max-damage on a local server."""
+    url = _local_websocket(websocket)
+    result = asyncio.run(
+        run_match(
+            make_agent=_agent_factory(search_ms, weights),
+            make_opponent=_baseline_factory(MaxDamagePlayer),
+            opponent="max-damage",
+            games=games,
+            websocket_url=url,
+        )
+    )
+    typer.echo(
+        f"play finished {result.games}: wins {result.wins} "
+        f"losses {result.losses} ties {result.ties}"
+    )
 
 
 @app.command()
-def arena() -> None:
-    """Run a local evaluation match."""
-    _later("S4", "The arena runner")
+def ladder(
+    games: Annotated[int, typer.Option(min=1)] = 1,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    pause_s: Annotated[float, typer.Option(min=0, max=30)] = 2.0,
+    csv: Annotated[Path, typer.Option()] = Path("data/ladder/results.csv"),
+    weights: Annotated[Path | None, typer.Option()] = None,
+) -> None:
+    """Play one battle at a time. Public ladder needs GEONBUBOT_ALLOW_LADDER=1."""
+    net = load_net(weights) if weights is not None and weights.is_file() else None
+    try:
+        summary = play_ladder(
+            games=games,
+            search_ms=search_ms,
+            csv_path=csv,
+            net=net,
+            pause_s=pause_s,
+        )
+    except (RuntimeError, ValueError, TimeoutError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"games {summary.games}: wins {summary.wins} losses {summary.losses} ties {summary.ties}"
+    )
+    typer.echo(f"wrote {summary.csv_path}")
 
 
 @app.command()
-def train() -> None:
-    """Train policy or value networks."""
-    _later("S6", "Training")
+def arena(
+    games: Annotated[int, typer.Option(min=1, max=100)] = 12,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    weights: Annotated[Path | None, typer.Option()] = None,
+    output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
+) -> None:
+    """Run the local arena. Same matchups as eval."""
+    evaluate(games=games, search_ms=search_ms, websocket=websocket, weights=weights, output=output)
 
 
 @app.command("eval")
-def evaluate() -> None:
-    """Score a checkpoint in the arena."""
-    _later("S4", "Evaluation")
+def evaluate(
+    games: Annotated[int, typer.Option(min=1, max=100)] = 12,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    weights: Annotated[Path | None, typer.Option()] = None,
+    output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
+) -> None:
+    """Score the agent against random, max-damage, and simple heuristics."""
+    url = _local_websocket(websocket)
+    opponents = (
+        ("random-legal", RandomLegalPlayer),
+        ("max-damage", MaxDamagePlayer),
+        ("simple-heuristics", SimpleHeuristicsPlayer),
+    )
+    results = []
+    for name, cls in opponents:
+        typer.echo(f"playing {games} games vs {name}")
+        results.append(
+            asyncio.run(
+                run_match(
+                    make_agent=_agent_factory(search_ms, weights),
+                    make_opponent=_baseline_factory(cls),
+                    opponent=name,
+                    games=games,
+                    websocket_url=url,
+                    timeout_s=max(180.0, games * 45.0),
+                )
+            )
+        )
+    text = format_results_markdown(results, search_ms=search_ms)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(text, encoding="utf-8")
+    typer.echo(text)
+
+
+@train_app.command("bc")
+def train_bc(
+    cache: Annotated[Path, typer.Option()] = Path("data/replays"),
+    epochs: Annotated[int, typer.Option(min=1, max=30)] = 4,
+    weights: Annotated[Path, typer.Option()] = Path("src/geonbubot/models/checkpoints/policy.npz"),
+) -> None:
+    """Behavior-clone a policy and value net from cached replays."""
+    rows = rows_from_cache(cache, load_sets())
+    if len(rows) < 8:
+        typer.echo(f"Need at least 8 decision rows, found {len(rows)}.", err=True)
+        raise typer.Exit(code=1)
+    module, stats = train_policy(rows, epochs=epochs)
+    save_net(
+        module,
+        weights,
+        metadata={
+            "source": "behavior-cloning",
+            "rows": stats.rows,
+            "epochs": stats.epochs,
+            "train_accuracy": round(stats.train_accuracy, 4),
+            "holdout_accuracy": round(stats.holdout_accuracy, 4),
+            "holdout_rows": stats.holdout_rows,
+        },
+    )
+    typer.echo(
+        f"rows {stats.rows} epochs {stats.epochs} "
+        f"train_acc {stats.train_accuracy:.3f} holdout_acc {stats.holdout_accuracy:.3f}"
+    )
+    typer.echo(f"wrote {weights}")
+
+
+@train_app.command("selfplay")
+def train_selfplay_cmd(
+    iterations: Annotated[int, typer.Option(min=1, max=20)] = 3,
+    games: Annotated[int, typer.Option(min=1, max=30)] = 4,
+    compare_games: Annotated[int, typer.Option(min=0, max=20)] = 4,
+    search_ms: Annotated[int, typer.Option(min=0, max=5000)] = 0,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    weights: Annotated[Path, typer.Option()] = Path("src/geonbubot/models/checkpoints/policy.npz"),
+) -> None:
+    """Improve the net on local self-play. Keeps a checkpoint that does not lose."""
+    url = _local_websocket(websocket)
+    reports = run_selfplay(
+        iterations=iterations,
+        games=games,
+        websocket_url=url,
+        weights=weights,
+        search_ms=search_ms,
+        compare_games=compare_games,
+    )
+    for report in reports:
+        typer.echo(
+            f"iter {report.iteration} games {report.games} wins {report.wins} "
+            f"rows {report.rows} acc {report.train_accuracy:.3f} kept {report.kept}"
+        )
 
 
 @app.command("fetch-sets")
@@ -196,6 +337,53 @@ def probe_replays_cmd(
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(text, encoding="utf-8")
     typer.echo(text)
+
+
+def _local_websocket(websocket: str | None) -> str:
+    settings = showdown_settings()
+    return websocket if websocket is not None else settings.websocket_uri
+
+
+def _agent_factory(
+    search_ms: int,
+    weights: Path | None,
+) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
+    net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
+
+    def factory(account: AccountConfiguration, server: ServerConfiguration) -> Player:
+        return GeonbuPlayer(
+            account_configuration=account,
+            server_configuration=server,
+            battle_format=BATTLE_FORMAT,
+            max_concurrent_battles=1,
+            log_level=30,
+            search_ms=search_ms,
+            net=net,
+        )
+
+    return factory
+
+
+def _baseline_factory(
+    cls: type[Player],
+) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
+    def factory(account: AccountConfiguration, server: ServerConfiguration) -> Player:
+        return cls(
+            account_configuration=account,
+            server_configuration=server,
+            battle_format=BATTLE_FORMAT,
+            max_concurrent_battles=1,
+            log_level=30,
+        )
+
+    return factory
+
+
+def _default_net() -> LoadedNet | None:
+    path = Path("src/geonbubot/models/checkpoints/policy.npz")
+    if path.is_file():
+        return load_net(path)
+    return None
 
 
 def _default_snapshot_dest() -> Path:

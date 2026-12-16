@@ -60,7 +60,7 @@ def update_posterior(
     snapshot: RandbatsSnapshot,
 ) -> SpeciesPosterior:
     """Condition the pinned role prior on ``evidence``."""
-    stats = _species_stats(snapshot).get(species)
+    stats = _species_stats(snapshot).get(normalize_name(species))
     if stats is None:
         return SpeciesPosterior(
             species=species,
@@ -75,7 +75,7 @@ def update_posterior(
             for item in weighted
         )
     return SpeciesPosterior(
-        species=species,
+        species=stats.species,
         roles=_normalize(weighted),
         consistent=consistent,
     )
@@ -87,7 +87,7 @@ def normalize_name(name: str) -> str:
 
 
 def _species_stats(snapshot: RandbatsSnapshot) -> dict[str, SpeciesStats]:
-    return {species.species: species for species in snapshot.stats}
+    return {normalize_name(species.species): species for species in snapshot.stats}
 
 
 def _with_likelihood(

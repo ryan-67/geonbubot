@@ -1,16 +1,106 @@
-"""Local arena.
+"""Local evaluation matches.
 
-Games run on the dockerized Showdown server, sides alternate, and seeds are
-recorded so a match can resume. Output is JSONL plus an Elo table.
+Every game uses a loopback Showdown server. Results are counts, not invented
+win rates. Opponent usernames are not returned.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import cast
 
-def run_match() -> None:
-    """Play a fixed number of games between two agents on the local server.
+from poke_env import AccountConfiguration, ServerConfiguration
+from poke_env.player import Player
 
-    Raises:
-        NotImplementedError: The arena lands in S4.
-    """
-    raise NotImplementedError("The arena runner lands in S4.")
+from geonbubot.agent.smoke import require_local_websocket
+from geonbubot.eval.elo import RateInterval, wilson_interval
+
+PlayerFactory = Callable[[AccountConfiguration, ServerConfiguration], Player]
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """One matchup. ``interval`` treats ties as not wins."""
+
+    opponent: str
+    games: int
+    wins: int
+    losses: int
+    ties: int
+    interval: RateInterval
+
+
+async def run_match(
+    *,
+    make_agent: PlayerFactory,
+    make_opponent: PlayerFactory,
+    opponent: str,
+    games: int,
+    websocket_url: str,
+    timeout_s: float = 900.0,
+) -> MatchResult:
+    """Play ``games`` on a local server, alternating who sends the challenge."""
+    if games < 1:
+        raise ValueError("games must be at least 1")
+    require_local_websocket(websocket_url)
+    logging.getLogger("poke-env").setLevel(logging.WARNING)
+    suffix = uuid.uuid4().hex[:6]
+    server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
+    agent = make_agent(AccountConfiguration(f"gbot{suffix}", None), server)
+    other = make_opponent(AccountConfiguration(f"gopp{suffix}", None), server)
+    try:
+        first = games // 2
+        second = games - first
+        if first:
+            await asyncio.wait_for(agent.battle_against(other, n_battles=first), timeout=timeout_s)
+        if second:
+            await asyncio.wait_for(other.battle_against(agent, n_battles=second), timeout=timeout_s)
+    finally:
+        await _stop(agent)
+        await _stop(other)
+    wins = int(agent.n_won_battles)
+    ties = int(agent.n_tied_battles)
+    losses = games - wins - ties
+    return MatchResult(
+        opponent=opponent,
+        games=games,
+        wins=wins,
+        losses=max(losses, 0),
+        ties=ties,
+        interval=wilson_interval(wins, games),
+    )
+
+
+def format_results_markdown(results: list[MatchResult], *, search_ms: int) -> str:
+    """Markdown table. It only contains the numbers that were passed in."""
+    lines = [
+        "# Local evaluation",
+        "",
+        f"gen6randombattle on a local Showdown server. Search budget {search_ms} ms.",
+        "Win rate counts ties as not-wins. The interval is a 95% Wilson interval.",
+        "These are the games this process played. They are not a ladder rating.",
+        "",
+        "| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |",
+    ]
+    for result in results:
+        interval = result.interval
+        lines.append(
+            f"| {result.opponent} | {result.games} | {result.wins} | {result.losses} | "
+            f"{result.ties} | {interval.win_rate:.3f} | "
+            f"{interval.low:.3f}-{interval.high:.3f} | {interval.elo:.0f} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+async def _stop(player: Player) -> None:
+    stop = cast(Callable[[], Awaitable[None]], player.ps_client.stop_listening)
+    try:
+        await stop()
+    except Exception:
+        return

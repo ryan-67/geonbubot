@@ -94,11 +94,8 @@ def test_fetch_replays_cli_passes_options(tmp_path: Path, monkeypatch: pytest.Mo
     assert "Downloaded 0" in result.stdout
 
 
-FUTURE_COMMANDS = ("play", "ladder", "arena", "train", "eval")
-
-
-def test_future_commands_refuse_to_run() -> None:
-    for command in FUTURE_COMMANDS:
-        result = runner.invoke(app, [command])
-        assert result.exit_code == 2, command
-        assert "lands in S" in result.stderr
+def test_train_help_lists_selfplay() -> None:
+    result = runner.invoke(app, ["train", "--help"])
+    assert result.exit_code == 0
+    assert "selfplay" in result.stdout
+    assert "bc" in result.stdout

@@ -1,12 +1,112 @@
-"""Behavior cloning on rated human decisions."""
+"""Behavior cloning and a value head on parsed replay decisions."""
 
 from __future__ import annotations
 
+import random
+from collections import defaultdict
+from dataclasses import dataclass
 
-def train() -> None:
-    """Fit the policy prior on public-information replay decisions.
+import torch
+from torch import nn
 
-    Raises:
-        NotImplementedError: Behavior cloning lands in S6.
-    """
-    raise NotImplementedError("Behavior cloning lands in S6.")
+from geonbubot.data.decisions import DecisionRow
+from geonbubot.models.features import ACTION_DIM, STATE_DIM
+from geonbubot.models.net import PolicyValueNet
+
+
+@dataclass(frozen=True)
+class TrainStats:
+    """What one training run measured. No player names."""
+
+    rows: int
+    epochs: int
+    train_accuracy: float
+    holdout_accuracy: float
+    holdout_rows: int
+
+
+def train_policy(
+    rows: list[DecisionRow],
+    *,
+    epochs: int = 4,
+    lr: float = 1e-3,
+    seed: int = 0,
+    holdout_fraction: float = 0.1,
+) -> tuple[PolicyValueNet, TrainStats]:
+    """Fit the net. Returns the module and accuracies on train and holdout rows."""
+    if not rows:
+        raise ValueError("train_policy needs at least one decision")
+    if epochs < 1:
+        raise ValueError("epochs must be at least 1")
+    rng = random.Random(seed)
+    shuffled = list(rows)
+    rng.shuffle(shuffled)
+    holdout_n = int(len(shuffled) * holdout_fraction) if len(shuffled) >= 10 else 0
+    holdout = shuffled[:holdout_n]
+    train = shuffled[holdout_n:] or shuffled
+    torch.manual_seed(seed)
+    module = PolicyValueNet(state_dim=STATE_DIM, action_dim=ACTION_DIM)
+    optimizer = torch.optim.Adam(module.parameters(), lr=lr)
+    for _ in range(epochs):
+        _epoch(module, optimizer, train, rng)
+    return module, TrainStats(
+        rows=len(rows),
+        epochs=epochs,
+        train_accuracy=_accuracy(module, train),
+        holdout_accuracy=_accuracy(module, holdout) if holdout else _accuracy(module, train),
+        holdout_rows=len(holdout),
+    )
+
+
+def _epoch(
+    module: PolicyValueNet,
+    optimizer: torch.optim.Optimizer,
+    rows: list[DecisionRow],
+    rng: random.Random,
+) -> None:
+    groups: dict[int, list[DecisionRow]] = defaultdict(list)
+    order = list(rows)
+    rng.shuffle(order)
+    for row in order:
+        groups[len(row.actions)].append(row)
+    module.train()
+    loss_fn = nn.BCEWithLogitsLoss()
+    for batch in groups.values():
+        for start in range(0, len(batch), 32):
+            chunk = batch[start : start + 32]
+            states = torch.tensor([list(row.state) for row in chunk], dtype=torch.float32)
+            actions = torch.tensor(
+                [[list(action) for action in row.actions] for row in chunk],
+                dtype=torch.float32,
+            )
+            labels = torch.tensor([row.label for row in chunk], dtype=torch.long)
+            targets = torch.tensor(
+                [1.0 if row.won else 0.0 for row in chunk],
+                dtype=torch.float32,
+            )
+            scores, values = module(states, actions)
+            loss = nn.functional.cross_entropy(scores, labels) + loss_fn(values, targets)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+
+def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> float:
+    if not rows:
+        return 0.0
+    module.eval()
+    correct = 0
+    with torch.no_grad():
+        groups: dict[int, list[DecisionRow]] = defaultdict(list)
+        for row in rows:
+            groups[len(row.actions)].append(row)
+        for batch in groups.values():
+            states = torch.tensor([list(row.state) for row in batch], dtype=torch.float32)
+            actions = torch.tensor(
+                [[list(action) for action in row.actions] for row in batch],
+                dtype=torch.float32,
+            )
+            scores, _values = module(states, actions)
+            chosen = scores.argmax(dim=1).tolist()
+            correct += sum(int(pred == row.label) for pred, row in zip(chosen, batch, strict=True))
+    return correct / len(rows)

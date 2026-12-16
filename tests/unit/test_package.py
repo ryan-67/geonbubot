@@ -7,10 +7,6 @@ import importlib
 import pytest
 
 from geonbubot import __version__
-from geonbubot.eval.arena import run_match
-from geonbubot.ladder.session import play_ladder
-from geonbubot.models.policy import policy_logits
-from geonbubot.search.duct import search
 
 _PACKAGES = (
     "geonbubot.agent",
@@ -31,18 +27,3 @@ def test_version_matches_project_metadata() -> None:
 @pytest.mark.parametrize("name", _PACKAGES)
 def test_subpackages_import(name: str) -> None:
     importlib.import_module(name)
-
-
-@pytest.mark.parametrize(
-    ("fn", "milestone"),
-    [
-        (search, "S8"),
-        (policy_logits, "S6"),
-        (run_match, "S4"),
-        (play_ladder, "S12"),
-    ],
-)
-def test_stubs_name_their_milestone(fn: object, milestone: str) -> None:
-    assert callable(fn)
-    with pytest.raises(NotImplementedError, match=milestone):
-        fn()

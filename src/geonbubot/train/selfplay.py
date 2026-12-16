@@ -1,12 +1,209 @@
-"""Expert iteration: search targets, then a policy update."""
+"""Expert iteration against a local Showdown server.
+
+Each iteration plays the current net, trains on the search actions from those
+games, and keeps the new weights when they win more games than the previous
+net. The server must be loopback.
+"""
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import uuid
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
 
-def train() -> None:
-    """Generate self-play games and train on the improved policy targets.
+from poke_env import AccountConfiguration, ServerConfiguration
 
-    Raises:
-        NotImplementedError: Self-play lands in S10.
-    """
-    raise NotImplementedError("Self-play lands in S10.")
+from geonbubot.agent.baselines import MaxDamagePlayer
+from geonbubot.agent.player import GeonbuPlayer
+from geonbubot.agent.smoke import require_local_websocket
+from geonbubot.data.decisions import DecisionRow
+from geonbubot.formats import BATTLE_FORMAT
+from geonbubot.models.features import ActionOption, PublicState, action_vector, state_vector
+from geonbubot.models.net import LoadedNet, PolicyValueNet, load_net, save_net
+from geonbubot.train.bc import train_policy
+
+
+@dataclass(frozen=True)
+class SelfPlayReport:
+    """One iteration. ``kept`` is true when the new net replaced the previous one."""
+
+    iteration: int
+    games: int
+    wins: int
+    rows: int
+    kept: bool
+    train_accuracy: float
+
+
+def run_selfplay(
+    *,
+    iterations: int,
+    games: int,
+    websocket_url: str,
+    weights: Path,
+    search_ms: int = 0,
+    compare_games: int = 4,
+) -> list[SelfPlayReport]:
+    """Play, train, and maybe replace ``weights``. Returns one report per iteration."""
+    if iterations < 1 or games < 1:
+        raise ValueError("iterations and games must be at least 1")
+    require_local_websocket(websocket_url)
+    reports: list[SelfPlayReport] = []
+    current = load_net(weights) if weights.is_file() else None
+    for index in range(1, iterations + 1):
+        rows, wins = asyncio.run(
+            _collect(websocket_url, games, current, search_ms),
+        )
+        if not rows:
+            reports.append(
+                SelfPlayReport(
+                    iteration=index,
+                    games=games,
+                    wins=wins,
+                    rows=0,
+                    kept=False,
+                    train_accuracy=0.0,
+                )
+            )
+            continue
+        module, stats = train_policy(rows, epochs=2, seed=index)
+        candidate = LoadedNet(
+            module=module, state_dim=module.state_dim, action_dim=module.action_dim
+        )
+        kept = True
+        if current is not None and compare_games > 0:
+            new_wins = asyncio.run(
+                _compare(websocket_url, compare_games, candidate, current),
+            )
+            kept = new_wins * 2 >= compare_games
+        if kept:
+            save_net(
+                module,
+                weights,
+                metadata={"source": "selfplay", "iteration": index, "rows": len(rows)},
+            )
+            current = candidate
+        reports.append(
+            SelfPlayReport(
+                iteration=index,
+                games=games,
+                wins=wins,
+                rows=len(rows),
+                kept=kept,
+                train_accuracy=stats.train_accuracy,
+            )
+        )
+    return reports
+
+
+async def _collect(
+    websocket_url: str,
+    games: int,
+    net: LoadedNet | None,
+    search_ms: int,
+) -> tuple[list[DecisionRow], int]:
+    logging.getLogger("poke-env").setLevel(logging.WARNING)
+    suffix = uuid.uuid4().hex[:6]
+    server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
+    agent = GeonbuPlayer(
+        account_configuration=AccountConfiguration(f"gself{suffix}", None),
+        battle_format=BATTLE_FORMAT,
+        server_configuration=server,
+        max_concurrent_battles=1,
+        search_ms=search_ms,
+        net=net,
+        log_level=logging.WARNING,
+    )
+    opponent = MaxDamagePlayer(
+        account_configuration=AccountConfiguration(f"gbase{suffix}", None),
+        battle_format=BATTLE_FORMAT,
+        server_configuration=server,
+        max_concurrent_battles=1,
+        log_level=logging.WARNING,
+    )
+    rows: list[DecisionRow] = []
+    wins = 0
+    try:
+        for _ in range(games):
+            agent.traces.clear()
+            before = int(agent.n_won_battles)
+            await agent.battle_against(opponent, n_battles=1)
+            won = int(agent.n_won_battles) > before
+            if won:
+                wins += 1
+            rows.extend(_rows_from_traces(agent.traces, won))
+    finally:
+        await _stop(agent)
+        await _stop(opponent)
+    return rows, wins
+
+
+async def _compare(
+    websocket_url: str,
+    games: int,
+    challenger: LoadedNet,
+    incumbent: LoadedNet,
+) -> int:
+    suffix = uuid.uuid4().hex[:6]
+    server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
+    new_player = GeonbuPlayer(
+        account_configuration=AccountConfiguration(f"gnew{suffix}", None),
+        battle_format=BATTLE_FORMAT,
+        server_configuration=server,
+        max_concurrent_battles=1,
+        search_ms=0,
+        net=challenger,
+        log_level=logging.WARNING,
+    )
+    old_player = GeonbuPlayer(
+        account_configuration=AccountConfiguration(f"gold{suffix}", None),
+        battle_format=BATTLE_FORMAT,
+        server_configuration=server,
+        max_concurrent_battles=1,
+        search_ms=0,
+        net=incumbent,
+        log_level=logging.WARNING,
+    )
+    try:
+        await new_player.battle_against(old_player, n_battles=games)
+        return int(new_player.n_won_battles)
+    finally:
+        await _stop(new_player)
+        await _stop(old_player)
+
+
+def _rows_from_traces(
+    traces: Sequence[tuple[PublicState, tuple[ActionOption, ...], int]],
+    won: bool,
+) -> list[DecisionRow]:
+    rows: list[DecisionRow] = []
+    for state, actions, label in traces:
+        vectors = tuple(tuple(action_vector(action)) for action in actions)
+        if not vectors:
+            continue
+        rows.append(
+            DecisionRow(
+                state=tuple(state_vector(state)),
+                actions=vectors,
+                label=label,
+                won=won,
+            )
+        )
+    return rows
+
+
+def fresh_module() -> PolicyValueNet:
+    """An untrained net, used when self-play starts with no checkpoint."""
+    return PolicyValueNet()
+
+
+async def _stop(player: GeonbuPlayer | MaxDamagePlayer) -> None:
+    stop = cast(Callable[[], Awaitable[None]], player.ps_client.stop_listening)
+    try:
+        await stop()
+    except Exception:
+        return

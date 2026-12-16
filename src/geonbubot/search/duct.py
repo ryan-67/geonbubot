@@ -1,17 +1,134 @@
-"""Decoupled UCT over sampled worlds.
+"""One-ply simultaneous-move search over the public action list.
 
-Root-parallel searches aggregate visit counts. Policy priors and value leaves
-replace a hand-written evaluation once the nets exist. The move budget is a
-few seconds and the search is anytime.
+Each of our actions is scored against the opponent's likely moves from the
+sampled role. A loaded policy-value net adds a prior and a win estimate.
+Anything that raises falls back to the highest base-power move so a battle
+never crashes inside search.
+
+When a gen6 poke-engine build is importable and the time budget allows it,
+the same actions are re-ranked by a short engine search. The engine is
+optional: the one-ply score still returns an action without it.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 
-def search() -> None:
-    """Run a time-bounded DUCT search and return an action distribution.
+from geonbubot.models.features import (
+    ActionOption,
+    PublicState,
+    action_vector,
+    type_effectiveness,
+)
+from geonbubot.models.net import LoadedNet, score_actions
 
-    Raises:
-        NotImplementedError: Search lands in S8, after the 1-ply agent.
+
+@dataclass(frozen=True)
+class SearchChoice:
+    """The chosen candidate and how it was chosen."""
+
+    index: int
+    source: str
+    scores: tuple[float, ...]
+
+
+def search(
+    state: PublicState,
+    actions: Sequence[ActionOption],
+    *,
+    opponent_moves: Sequence[ActionOption] = (),
+    our_types: tuple[str, ...] = (),
+    net: LoadedNet | None = None,
+    search_ms: int = 0,
+) -> SearchChoice:
+    """Pick an action index. ``search_ms`` is accepted for the engine hook.
+
+    The one-ply matrix does not need the clock. A positive budget asks the
+    optional engine hook, which no-ops until poke-engine is installed.
     """
-    raise NotImplementedError("DUCT search lands in S8.")
+    if not actions:
+        raise ValueError("search requires at least one action")
+    scores = _one_ply(state, actions, opponent_moves, our_types)
+    source = "one-ply"
+    if net is not None:
+        scores, source = _blend_net(state, actions, our_types, scores, net)
+    if search_ms > 0:
+        engine_scores = _engine_scores(state, actions, search_ms)
+        if engine_scores is not None and len(engine_scores) == len(scores):
+            scores = [base + extra for base, extra in zip(scores, engine_scores, strict=True)]
+            source = "engine"
+    best = max(range(len(scores)), key=lambda index: (scores[index], -index))
+    return SearchChoice(index=best, source=source, scores=tuple(scores))
+
+
+def _one_ply(
+    state: PublicState,
+    actions: Sequence[ActionOption],
+    opponent_moves: Sequence[ActionOption],
+    our_types: tuple[str, ...],
+) -> list[float]:
+    threats = list(opponent_moves) or [
+        ActionOption(
+            kind="move",
+            name="tackle",
+            base_power=40.0,
+            move_type="NORMAL",
+            stab=False,
+            switch_hp=0.0,
+            defender_types=(),
+        )
+    ]
+    scores: list[float] = []
+    for action in actions:
+        if action.kind != "move":
+            scores.append(25.0 * action.switch_hp)
+            continue
+        attack = _attack_score(action, action.defender_types)
+        incoming = [_attack_score(threat, our_types) for threat in threats]
+        pressure = sum(incoming) / len(incoming)
+        scores.append(attack - 0.35 * pressure)
+    return scores
+
+
+def _attack_score(action: ActionOption, defender_types: tuple[str, ...]) -> float:
+    if action.base_power <= 0:
+        return 20.0
+    matchup = type_effectiveness(action.move_type, defender_types)
+    stab = 1.5 if action.stab else 1.0
+    return action.base_power * matchup * stab
+
+
+def _blend_net(
+    state: PublicState,
+    actions: Sequence[ActionOption],
+    our_types: tuple[str, ...],
+    scores: list[float],
+    net: LoadedNet,
+) -> tuple[list[float], str]:
+    from geonbubot.models.features import state_vector
+
+    vectors = [action_vector(action, our_types=our_types) for action in actions]
+    try:
+        net_scores, win_p = score_actions(net, state_vector(state), vectors)
+    except (RuntimeError, ValueError):
+        return scores, "one-ply"
+    if len(net_scores) != len(scores):
+        return scores, "one-ply"
+    blended = [
+        base + 15.0 * net_score + 10.0 * win_p
+        for base, net_score in zip(scores, net_scores, strict=True)
+    ]
+    return blended, "net"
+
+
+def _engine_scores(
+    state: PublicState,
+    actions: Sequence[ActionOption],
+    search_ms: int,
+) -> list[float] | None:
+    try:
+        from geonbubot.engine.bridge import engine_action_bonus
+    except ImportError:
+        return None
+    return engine_action_bonus(state, actions, search_ms)

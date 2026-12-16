@@ -36,5 +36,6 @@ node_modules/
 *.parquet
 data/cache/
 data/replays/
+data/ladder/
 data/sets/*.json
 !data/README.md
