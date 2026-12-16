@@ -1,0 +1,7 @@
+# Local smoke match. The arena runner that reads this file lands in S4.
+format: gen6randombattle
+games: 1
+websocket: ws://127.0.0.1:8000/showdown/websocket
+agents:
+  - random-legal
+  - max-damage
