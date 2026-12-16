@@ -26,3 +26,23 @@ poke-env's SimpleHeuristics player. Twenty games is a small sample, and the
 intervals are wide.
 
 Foul Play was not run. It is GPL-3.0 and is not vendored.
+
+## 3 second search, 200 games
+
+Date: 2026-12-16. Player code loaded at process start was `1525dc9`
+(expectiminimax on the two active Pokémon, opponent-move frequencies as
+weights, behavior-cloning net at the leaves). The damage-roll filter and
+the battle book were not called during these games. Each matchup is 10
+batches of 20. There were no ties. Elo is the same logistic map as above,
+against a 1000-rated opponent. It is not a ladder rating.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 154 | 46 | 0 | 0.770 | 0.707-0.823 | 1210 |
+| max-damage | 200 | 140 | 60 | 0 | 0.700 | 0.633-0.759 | 1147 |
+| simple-heuristics | 200 | 54 | 146 | 0 | 0.270 | 0.213-0.335 | 827 |
+
+The local gates (at least 95% versus max-damage and 85% versus
+SimpleHeuristics) were not met. The 0 ms sample above had looked stronger
+against random and max-damage; that sample was 20 games and a different
+checkpoint. This 200-game run is the one to use.

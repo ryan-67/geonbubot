@@ -155,20 +155,18 @@ bash scripts/build-engine.sh
 
 ## Results
 
-20 local games each on 2026-12-16, search budget 0 ms (one-ply plus the
-shipped net). Full notes are in [docs/results.md](docs/results.md). The model
-card is [docs/model-card.md](docs/model-card.md).
+200 local games each on 2026-12-16, search budget 3000 ms. Full notes, and
+an older 20-game 0 ms sample, are in [docs/results.md](docs/results.md). The
+model card is [docs/model-card.md](docs/model-card.md).
 
-| Opponent | Games | Wins | Win rate | 95% CI |
-| --- | ---: | ---: | ---: | --- |
-| random-legal | 20 | 19 | 0.950 | 0.764-0.991 |
-| max-damage | 20 | 19 | 0.950 | 0.764-0.991 |
-| simple-heuristics | 20 | 8 | 0.400 | 0.219-0.613 |
+| Opponent | Games | Wins | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 154 | 0.770 | 0.707-0.823 | 1210 |
+| max-damage | 200 | 140 | 0.700 | 0.633-0.759 | 1147 |
+| simple-heuristics | 200 | 54 | 0.270 | 0.213-0.335 | 827 |
 
-The design's local gates (300 games, 99% vs random, 95% vs max-damage, 85%
-vs a heuristic) are not met. This sample beats the two weak baselines and
-loses to SimpleHeuristics. No public ladder games have been played. Foul Play
-was not run.
+The design's local gates are not met. No public ladder games have been
+played. Foul Play was not run.
 
 ## Layout
 

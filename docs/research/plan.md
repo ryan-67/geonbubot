@@ -40,7 +40,12 @@ because it is already built for gen6.
 4. Self-play cycles that append a weakness note and only promote on the
    Wilson gate.
 5. Two hundred local games with the default 3 second budget against
-   random-legal, max-damage, and SimpleHeuristics. Publish the table.
+   random-legal, max-damage, and SimpleHeuristics. Done on 2026-12-16
+   with the player at `1525dc9`. Results are in `docs/results.md`:
+   154-46, 140-60, and 54-146. Wilson lower bounds 0.707, 0.633, and
+   0.213. The 95% and 85% local gates were not met. Search in that run
+   saw the two active Pokémon and an HP leaf. Hazards and boosts on the
+   root state were copied into every leaf unchanged.
 6. Only then a ladder account, one battle at a time, paced, no chat.
 
 ## What is still far from the ladder gate
