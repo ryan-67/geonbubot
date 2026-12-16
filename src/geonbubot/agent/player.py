@@ -37,12 +37,14 @@ class GeonbuPlayer(Player):
         snapshot: RandbatsSnapshot | None = None,
         net: LoadedNet | None = None,
         search_ms: int = 3000,
+        pace_s: float = 0.0,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
         self.snapshot = snapshot if snapshot is not None else load_sets()
         self.net = net
         self.search_ms = search_ms
+        self.pace_s = pace_s
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -50,7 +52,11 @@ class GeonbuPlayer(Player):
 
     async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         # Search runs off the event loop. A second request for the same
-        # turn reuses the order instead of searching again.
+        # turn reuses the order instead of searching again. Eval leaves
+        # pace_s at 0. Play and ladder wait so the click is not instant.
+        delay = think_delay(int(getattr(battle, "turn", 1) or 1), self.pace_s)
+        if delay > 0:
+            await asyncio.sleep(delay)
         try:
             return await asyncio.to_thread(self._choose_cached, battle)
         except Exception:
@@ -89,6 +95,17 @@ class GeonbuPlayer(Player):
         if moves:
             return self.create_order(select_max_damage_move(moves))
         return self.choose_random_move(battle)
+
+
+def think_delay(turn: int, pace_s: float) -> float:
+    """Seconds to wait before a move. Zero when pacing is off.
+
+    The wait stays between 0.6 and 1.0 times ``pace_s`` and depends only on
+    the turn number, so a test can predict it. The player never sends chat.
+    """
+    if pace_s <= 0:
+        return 0.0
+    return pace_s * (0.6 + (turn % 5) * 0.1)
 
 
 def _request_key(battle: AbstractBattle) -> tuple[object, ...]:

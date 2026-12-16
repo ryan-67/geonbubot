@@ -102,7 +102,7 @@ def play(
     url = _local_websocket(websocket)
     result = asyncio.run(
         run_match(
-            make_agent=_agent_factory(search_ms, weights),
+            make_agent=_agent_factory(search_ms, weights, pace_s=1.5),
             make_opponent=_baseline_factory(MaxDamagePlayer),
             opponent="max-damage",
             games=games,
@@ -350,6 +350,7 @@ def _local_websocket(websocket: str | None) -> str:
 def _agent_factory(
     search_ms: int,
     weights: Path | None,
+    pace_s: float = 0.0,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
@@ -362,6 +363,7 @@ def _agent_factory(
             log_level=30,
             search_ms=search_ms,
             net=net,
+            pace_s=pace_s,
         )
 
     return factory

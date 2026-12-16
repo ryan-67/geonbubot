@@ -101,6 +101,7 @@ async def _play(
         max_concurrent_battles=1,
         search_ms=search_ms,
         net=net,
+        pace_s=1.5,
         log_level=logging.WARNING,
     )
     opponent: MaxDamagePlayer | None = None
