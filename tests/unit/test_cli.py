@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 from geonbubot import __version__
 from geonbubot.cli import app
@@ -32,11 +35,12 @@ def test_help_lists_smoke() -> None:
 def test_data_commands_document_their_options() -> None:
     replays = runner.invoke(app, ["fetch-replays", "--help"])
     assert replays.exit_code == 0
-    assert "--limit" in replays.stdout
-    assert "--min-rating" in replays.stdout
+    replays_text = _ANSI.sub("", replays.stdout)
+    assert "--limit" in replays_text
+    assert "--min-rating" in replays_text
     probe = runner.invoke(app, ["probe-replays", "--help"])
     assert probe.exit_code == 0
-    assert "--max-requests" in probe.stdout
+    assert "--max-requests" in _ANSI.sub("", probe.stdout)
 
 
 def test_fetch_replays_cli_passes_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
