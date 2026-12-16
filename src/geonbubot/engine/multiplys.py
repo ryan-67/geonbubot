@@ -49,8 +49,8 @@ def search_moves(
         return None
     import poke_engine
 
-    our_ids = [move.name for move in moves if move.kind == "move"][:6]
-    opp_ids = [move.name for move in opponent_moves if move.kind == "move"][:6] or ["tackle"]
+    our_ids = [move.name for move in moves if move.kind == "move"][:4]
+    opp_ids = [move.name for move in opponent_moves if move.kind == "move"][:4] or ["tackle"]
     if not our_ids:
         return None
     try:
