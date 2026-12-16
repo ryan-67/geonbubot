@@ -1,8 +1,12 @@
 {
-  "state_dim": 42,
+  "state_dim": 46,
   "action_dim": 10,
   "hidden": 64,
-  "source": "selfplay",
-  "iteration": 2,
-  "rows": 48
+  "source": "behavior-cloning",
+  "rows": 80745,
+  "epochs": 5,
+  "train_accuracy": 0.205,
+  "holdout_accuracy": 0.2018,
+  "holdout_top3": 0.5452,
+  "holdout_rows": 8074
 }
