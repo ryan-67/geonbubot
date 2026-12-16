@@ -1,0 +1,83 @@
+[project]
+name = "geonbubot"
+version = "0.0.1"
+description = "A learning Pokémon Showdown bot for gen6randombattle."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "geonbubot contributors" }]
+keywords = ["pokemon", "showdown", "reinforcement-learning", "gen6randombattle"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+dependencies = [
+    "poke-env==0.17.0",
+    "typer>=0.15",
+]
+
+[project.urls]
+Repository = "https://github.com/ryan-67/geonbubot"
+Documentation = "https://github.com/ryan-67/geonbubot/blob/main/docs/design.md"
+
+[project.scripts]
+geonbubot = "geonbubot.cli:main"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.120",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-timeout>=2.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/geonbubot"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["geonbubot"]
+mypy_path = "src"
+warn_unused_ignores = true
+# poke-env 0.17 does not ship a typed API for Player. Subclassing it is the
+# supported extension point, so this one strict flag is relaxed.
+disallow_subclassing_any = false
+
+[[tool.mypy.overrides]]
+module = ["poke_env", "poke_env.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-m 'not integration' --strict-markers"
+markers = [
+    "integration: needs a local Pokemon Showdown server (make showdown)",
+]
+timeout = 180
+
+[tool.hypothesis]
+deadline = 500
+max_examples = 50
