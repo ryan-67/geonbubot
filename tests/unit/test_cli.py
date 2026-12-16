@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
-
 from geonbubot import __version__
 from geonbubot.cli import app
 from geonbubot.data.replays import FetchReplaysResult
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 runner = CliRunner()
 
