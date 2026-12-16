@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from geonbubot.data.http import PoliteClient
 from geonbubot.data.replays import SearchHit, parse_search_page, search_url
+from geonbubot.formats import BATTLE_FORMAT
 
 _BUCKETS = (
     "unrated",
@@ -42,6 +43,7 @@ class ReplayProbe:
     exhausted: bool
     ambiguous_boundaries: int
     nonnull_passwords: int
+    id_prefixes: tuple[tuple[str, int], ...]
     control_hits: int | None
     control_below_1600: int | None
     buckets: tuple[tuple[str, int], ...]
@@ -86,6 +88,7 @@ def probe_replays(
     oldest: int | None = None
     ambiguous = 0
     passwords = 0
+    prefixes: dict[str, int] = {}
     before: int | None = None
     exhausted = False
     requests = 0
@@ -108,6 +111,8 @@ def probe_replays(
             else:
                 for hit in fresh:
                     seen.add(hit.replay_id)
+                    label = _id_prefix(hit.replay_id)
+                    prefixes[label] = prefixes.get(label, 0) + 1
                     counts[bucket_for(hit.rating)] += 1
                     if hit.rating is not None:
                         rated.append(hit.rating)
@@ -143,6 +148,7 @@ def probe_replays(
         exhausted=exhausted,
         ambiguous_boundaries=ambiguous,
         nonnull_passwords=passwords,
+        id_prefixes=tuple(sorted(prefixes.items(), key=lambda item: (-item[1], item[0]))),
         control_hits=control_hits,
         control_below_1600=control_below,
         buckets=tuple((name, counts[name]) for name in _BUCKETS),
@@ -208,6 +214,7 @@ def render_probe_markdown(report: ReplayProbe) -> str:
         "  with that same timestamp that did not fit on the page.",
         f"- Search rows include a `password` field. Values are not stored. "
         f"Non-null passwords on counted pages: {report.nonnull_passwords}.",
+        f"- Replay id prefixes: {_prefix_sentence(report.id_prefixes)}",
         "- Usernames are not recorded in this document.",
         "- Full replays (`/<id>.json`) were not downloaded for this count.",
         f"- {coverage}",
@@ -244,6 +251,19 @@ def render_probe_markdown(report: ReplayProbe) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def _id_prefix(replay_id: str) -> str:
+    marker = f"{BATTLE_FORMAT}-"
+    prefix = replay_id.split(marker, 1)[0]
+    return prefix if prefix else "main"
+
+
+def _prefix_sentence(prefixes: tuple[tuple[str, int], ...]) -> str:
+    if not prefixes:
+        return "none."
+    parts = [f"`{name}` {count}" for name, count in prefixes]
+    return ", ".join(parts) + "."
 
 
 def _ambiguous_boundary(hits: tuple[SearchHit, ...]) -> bool:

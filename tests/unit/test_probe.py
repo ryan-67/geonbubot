@@ -80,6 +80,7 @@ def test_probe_counts_ratings_and_hides_names() -> None:
     buckets = dict(report.buckets)
     assert buckets["unrated"] == 1
     assert buckets["1600-1699"] == 1
+    assert report.id_prefixes == (("main", 2),)
     text = render_probe_markdown(report)
     assert "player-one" not in text
     assert "player-two" not in text

@@ -14,6 +14,7 @@ from geonbubot.data.replays import (
     ReplayFetchError,
     fetch_replays,
     hash_username,
+    parse_search_page,
     replay_url,
     search_url,
 )
@@ -95,6 +96,26 @@ def _body(payload: object) -> HttpResponse:
         headers={},
         body=json.dumps(payload).encode("utf-8"),
     )
+
+
+def test_side_server_replay_ids_are_accepted() -> None:
+    page = parse_search_page(
+        [
+            {
+                "id": "rom-gen6randombattle-3010069",
+                "uploadtime": 100,
+                "rating": None,
+                "private": 0,
+                "password": None,
+                "players": ["player-one", "player-two"],
+            }
+        ]
+    )
+    assert page.hits[0].replay_id == "rom-gen6randombattle-3010069"
+    with pytest.raises(ReplayFetchError, match="Replay id"):
+        parse_search_page(
+            [{"id": "../gen6randombattle-1", "uploadtime": 1, "rating": None}],
+        )
 
 
 def test_hash_username_is_stable_and_not_the_name() -> None:

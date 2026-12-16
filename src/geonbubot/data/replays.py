@@ -24,7 +24,10 @@ from geonbubot.formats import BATTLE_FORMAT
 
 SEARCH_ENDPOINT = "https://replay.pokemonshowdown.com/search.json"
 REPLAY_ORIGIN = "https://replay.pokemonshowdown.com"
-_REPLAY_ID = re.compile(rf"^{BATTLE_FORMAT}-[0-9]+$")
+# Main-server ids are ``gen6randombattle-<digits>``. A side server prefixes its
+# own id, for example ``rom-gen6randombattle-3010069``. Dots and slashes are
+# rejected so the id is safe as a cache filename.
+_REPLAY_ID = re.compile(rf"^[a-z0-9-]*{BATTLE_FORMAT}-[0-9]+$")
 _USER_HASH_PREFIX = "geonbubot-user:v1:"
 _MAX_REQUESTS = 300
 
