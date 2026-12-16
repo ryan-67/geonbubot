@@ -41,7 +41,7 @@ class GeonbuPlayer(Player):
         self.snapshot = snapshot if snapshot is not None else load_sets()
         self.net = net
         self.search_ms = search_ms
-        self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int]] = []
+        self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
 
     def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         try:
@@ -64,7 +64,7 @@ class GeonbuPlayer(Player):
             net=self.net,
             search_ms=self.search_ms,
         )
-        self.traces.append((state, tuple(actions), choice.index))
+        self.traces.append((state, tuple(actions), choice.index, choice.scores))
         return _order_for(self, battle, actions[choice.index])
 
     def _fallback(self, battle: AbstractBattle) -> BattleOrder:

@@ -86,16 +86,29 @@ def _epoch(
                 [[list(action) for action in row.actions] for row in chunk],
                 dtype=torch.float32,
             )
-            labels = torch.tensor([row.label for row in chunk], dtype=torch.long)
-            targets = torch.tensor(
+            value_targets = torch.tensor(
                 [1.0 if row.won else 0.0 for row in chunk],
                 dtype=torch.float32,
             )
+            policy_targets = torch.tensor(
+                [_policy_target(row) for row in chunk],
+                dtype=torch.float32,
+            )
             scores, values = module(states, actions)
-            loss = nn.functional.cross_entropy(scores, labels) + loss_fn(values, targets)
+            log_probs = torch.log_softmax(scores, dim=1)
+            policy_loss = -(policy_targets * log_probs).sum(dim=1).mean()
+            loss = policy_loss + loss_fn(values, value_targets)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
+
+
+def _policy_target(row: DecisionRow) -> list[float]:
+    if row.distribution is not None and len(row.distribution) == len(row.actions):
+        return list(row.distribution)
+    target = [0.0] * len(row.actions)
+    target[row.label] = 1.0
+    return target
 
 
 def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> tuple[float, float]:

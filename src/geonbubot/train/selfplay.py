@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -16,6 +17,8 @@ from pathlib import Path
 from typing import cast
 
 from poke_env import AccountConfiguration, ServerConfiguration
+from poke_env.player import Player
+from poke_env.player.baselines import SimpleHeuristicsPlayer
 
 from geonbubot.agent.baselines import MaxDamagePlayer
 from geonbubot.agent.player import GeonbuPlayer
@@ -38,6 +41,7 @@ class SelfPlayReport:
     rows: int
     kept: bool
     train_accuracy: float
+    elo: float
 
 
 def run_selfplay(
@@ -59,6 +63,7 @@ def run_selfplay(
         rows, wins = asyncio.run(
             _collect(websocket_url, games, current, search_ms),
         )
+        elo = wilson_interval(wins, games).elo if games else 1000.0
         if not rows:
             reports.append(
                 SelfPlayReport(
@@ -68,6 +73,7 @@ def run_selfplay(
                     rows=0,
                     kept=False,
                     train_accuracy=0.0,
+                    elo=elo,
                 )
             )
             continue
@@ -96,6 +102,7 @@ def run_selfplay(
                 rows=len(rows),
                 kept=kept,
                 train_accuracy=stats.train_accuracy,
+                elo=elo,
             )
         )
     return reports
@@ -119,17 +126,39 @@ async def _collect(
         net=net,
         log_level=logging.WARNING,
     )
-    opponent = MaxDamagePlayer(
-        account_configuration=AccountConfiguration(f"gbase{suffix}", None),
-        battle_format=BATTLE_FORMAT,
-        server_configuration=server,
-        max_concurrent_battles=1,
-        log_level=logging.WARNING,
-    )
+    roster: list[Player] = [
+        MaxDamagePlayer(
+            account_configuration=AccountConfiguration(f"gmax{suffix}", None),
+            battle_format=BATTLE_FORMAT,
+            server_configuration=server,
+            max_concurrent_battles=1,
+            log_level=logging.WARNING,
+        ),
+        SimpleHeuristicsPlayer(
+            account_configuration=AccountConfiguration(f"gheu{suffix}", None),
+            battle_format=BATTLE_FORMAT,
+            server_configuration=server,
+            max_concurrent_battles=1,
+            log_level=logging.WARNING,
+        ),
+    ]
+    if net is not None:
+        roster.append(
+            GeonbuPlayer(
+                account_configuration=AccountConfiguration(f"gold{suffix}", None),
+                battle_format=BATTLE_FORMAT,
+                server_configuration=server,
+                max_concurrent_battles=1,
+                search_ms=search_ms,
+                net=net,
+                log_level=logging.WARNING,
+            )
+        )
     rows: list[DecisionRow] = []
     wins = 0
     try:
-        for _ in range(games):
+        for index in range(games):
+            opponent = roster[index % len(roster)]
             agent.traces.clear()
             before = int(agent.n_won_battles)
             await agent.battle_against(opponent, n_battles=1)
@@ -139,7 +168,8 @@ async def _collect(
             rows.extend(_rows_from_traces(agent.traces, won))
     finally:
         await _stop(agent)
-        await _stop(opponent)
+        for opponent in roster:
+            await _stop(opponent)
     return rows, wins
 
 
@@ -179,11 +209,11 @@ async def _compare(
 
 
 def _rows_from_traces(
-    traces: Sequence[tuple[PublicState, tuple[ActionOption, ...], int]],
+    traces: Sequence[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]],
     won: bool,
 ) -> list[DecisionRow]:
     rows: list[DecisionRow] = []
-    for state, actions, label in traces:
+    for state, actions, label, scores in traces:
         vectors = tuple(tuple(action_vector(action)) for action in actions)
         if not vectors:
             continue
@@ -193,9 +223,19 @@ def _rows_from_traces(
                 actions=vectors,
                 label=label,
                 won=won,
+                distribution=_softmax(scores),
             )
         )
     return rows
+
+
+def _softmax(scores: tuple[float, ...], temperature: float = 0.15) -> tuple[float, ...]:
+    if not scores:
+        return ()
+    peak = max(scores)
+    weights = [math.exp((score - peak) / temperature) for score in scores]
+    total = sum(weights) or 1.0
+    return tuple(weight / total for weight in weights)
 
 
 def fresh_module() -> PolicyValueNet:
@@ -203,7 +243,7 @@ def fresh_module() -> PolicyValueNet:
     return PolicyValueNet()
 
 
-async def _stop(player: GeonbuPlayer | MaxDamagePlayer) -> None:
+async def _stop(player: Player) -> None:
     stop = cast(Callable[[], Awaitable[None]], player.ps_client.stop_listening)
     try:
         await stop()

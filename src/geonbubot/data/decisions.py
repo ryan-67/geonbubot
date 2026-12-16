@@ -31,6 +31,7 @@ class DecisionRow:
     actions: tuple[tuple[float, ...], ...]
     label: int
     won: bool
+    distribution: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         if len(self.state) != STATE_DIM:

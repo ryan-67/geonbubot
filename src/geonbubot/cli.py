@@ -245,7 +245,8 @@ def train_selfplay_cmd(
     for report in reports:
         typer.echo(
             f"iter {report.iteration} games {report.games} wins {report.wins} "
-            f"rows {report.rows} acc {report.train_accuracy:.3f} kept {report.kept}"
+            f"rows {report.rows} acc {report.train_accuracy:.3f} "
+            f"elo {report.elo:.0f} kept {report.kept}"
         )
 
 
