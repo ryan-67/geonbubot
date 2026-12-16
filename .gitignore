@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+
+# Local Showdown checkout (cloned by scripts/start-showdown.sh; never vendored)
+.showdown/
+
+# Node
+node_modules/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Training artifacts (nothing large is committed; see data/README.md)
+*.onnx
+*.safetensors
+*.pt
+*.parquet
+data/cache/
+data/replays/
+data/sets/*.json
+!data/README.md

@@ -1,0 +1,8 @@
+title = "geonbubot"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder env template. Values are empty."
+paths = ['''(^|/)\\.env\\.example$''']
