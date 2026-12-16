@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from geonbubot.belief.posterior import normalize_name
+from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.models.features import (
     ACTION_DIM,
@@ -47,7 +47,7 @@ def rows_from_replay(payload: dict[str, object], snapshot: RandbatsSnapshot) -> 
     if not isinstance(log, str) or not log:
         return []
     pools = _movepools(snapshot)
-    return _parse_log(log, pools)
+    return _parse_log(log, pools, snapshot)
 
 
 def rows_from_cache(cache_dir: Path, snapshot: RandbatsSnapshot | None = None) -> list[DecisionRow]:
@@ -82,7 +82,11 @@ def _movepools(snapshot: RandbatsSnapshot) -> dict[str, tuple[str, ...]]:
     return pools
 
 
-def _parse_log(log: str, pools: dict[str, tuple[str, ...]]) -> list[DecisionRow]:
+def _parse_log(
+    log: str,
+    pools: dict[str, tuple[str, ...]],
+    snapshot: RandbatsSnapshot,
+) -> list[DecisionRow]:
     active: dict[str, str] = {}
     hp: dict[str, float] = {"p1": 1.0, "p2": 1.0}
     remaining = {"p1": 6, "p2": 6}
@@ -91,6 +95,7 @@ def _parse_log(log: str, pools: dict[str, tuple[str, ...]]) -> list[DecisionRow]
     spikes = {"p1": 0, "p2": 0}
     turn = 1
     weather = ""
+    revealed: dict[str, set[str]] = {"p1": set(), "p2": set()}
     pending: list[tuple[str, str, PublicState]] = []
     winner: str | None = None
     for raw_line in log.splitlines():
@@ -118,9 +123,20 @@ def _parse_log(log: str, pools: dict[str, tuple[str, ...]]) -> list[DecisionRow]
             if other not in active:
                 continue
             state = _public_state(
-                side, other, active, hp, remaining, boosts, rocks, spikes, turn, weather
+                side,
+                other,
+                active,
+                hp,
+                remaining,
+                boosts,
+                rocks,
+                spikes,
+                turn,
+                weather,
+                belief=_belief(snapshot, active.get(other, ""), revealed[other]),
             )
             pending.append((side, move, state))
+            revealed[side].add(move)
         elif kind == "-damage" and len(parts) > 3:
             side = _side(parts[2])
             fraction = _hp_fraction(parts[3])
@@ -190,6 +206,7 @@ def _public_state(
     spikes: dict[str, int],
     turn: int,
     weather: str,
+    belief: tuple[float, float] = (1.0, 1.0),
 ) -> PublicState:
     return PublicState(
         our_hp=hp[side],
@@ -208,7 +225,18 @@ def _public_state(
         weather=weather,
         our_species=active[side],
         opp_species=active[other],
+        belief_top=belief[0],
+        roles_alive=belief[1],
     )
+
+
+def _belief(snapshot: RandbatsSnapshot, species: str, moves: set[str]) -> tuple[float, float]:
+    if not species:
+        return 1.0, 1.0
+    posterior = update_posterior(species, Evidence(moves=frozenset(moves)), snapshot)
+    alive = [role for role in posterior.roles if role.posterior > 0]
+    top = max((role.posterior for role in alive), default=1.0)
+    return top, float(len(alive) or 1)
 
 
 def _boost_tuple(values: list[float]) -> tuple[float, float, float, float, float]:

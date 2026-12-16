@@ -94,7 +94,7 @@ app.add_typer(train_app, name="train")
 @app.command()
 def play(
     games: Annotated[int, typer.Option(min=1, max=20)] = 1,
-    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
 ) -> None:
@@ -118,7 +118,7 @@ def play(
 @app.command()
 def ladder(
     games: Annotated[int, typer.Option(min=1)] = 1,
-    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     pause_s: Annotated[float, typer.Option(min=0, max=30)] = 2.0,
     csv: Annotated[Path, typer.Option()] = Path("data/ladder/results.csv"),
     weights: Annotated[Path | None, typer.Option()] = None,
@@ -145,7 +145,7 @@ def ladder(
 @app.command()
 def arena(
     games: Annotated[int, typer.Option(min=1, max=100)] = 12,
-    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
@@ -157,7 +157,7 @@ def arena(
 @app.command("eval")
 def evaluate(
     games: Annotated[int, typer.Option(min=1, max=100)] = 12,
-    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 0,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
@@ -211,12 +211,14 @@ def train_bc(
             "epochs": stats.epochs,
             "train_accuracy": round(stats.train_accuracy, 4),
             "holdout_accuracy": round(stats.holdout_accuracy, 4),
+            "holdout_top3": round(stats.holdout_top3, 4),
             "holdout_rows": stats.holdout_rows,
         },
     )
     typer.echo(
         f"rows {stats.rows} epochs {stats.epochs} "
-        f"train_acc {stats.train_accuracy:.3f} holdout_acc {stats.holdout_accuracy:.3f}"
+        f"train_acc {stats.train_accuracy:.3f} holdout_top1 {stats.holdout_accuracy:.3f} "
+        f"holdout_top3 {stats.holdout_top3:.3f}"
     )
     typer.echo(f"wrote {weights}")
 
@@ -226,7 +228,7 @@ def train_selfplay_cmd(
     iterations: Annotated[int, typer.Option(min=1, max=20)] = 3,
     games: Annotated[int, typer.Option(min=1, max=30)] = 4,
     compare_games: Annotated[int, typer.Option(min=0, max=20)] = 4,
-    search_ms: Annotated[int, typer.Option(min=0, max=5000)] = 0,
+    search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path, typer.Option()] = Path("src/geonbubot/models/checkpoints/policy.npz"),
 ) -> None:

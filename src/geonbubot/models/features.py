@@ -23,7 +23,7 @@ _WEATHERS = ("", "sunnyday", "raindance", "sandstorm", "hail")
 _BOOSTS = ("atk", "def", "spa", "spd", "spe")
 _BUCKETS = 8
 
-STATE_DIM = 2 + 1 + 2 + len(_BOOSTS) * 2 + 2 + 4 + len(_WEATHERS) + _BUCKETS * 2
+STATE_DIM = 2 + 1 + 2 + len(_BOOSTS) * 2 + 2 + 4 + len(_WEATHERS) + _BUCKETS * 2 + 4
 _ACTION_BUCKETS = 4
 ACTION_DIM = 6 + _ACTION_BUCKETS
 
@@ -48,6 +48,10 @@ class PublicState:
     weather: str
     our_species: str
     opp_species: str
+    our_speed: float = 0.0
+    opp_speed: float = 0.0
+    belief_top: float = 1.0
+    roles_alive: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,10 @@ def state_vector(state: PublicState) -> list[float]:
     vector.extend(1.0 if weather == name else 0.0 for name in _WEATHERS)
     vector.extend(_buckets(state.our_species))
     vector.extend(_buckets(state.opp_species))
+    vector.append(min(max(state.our_speed, 0.0), 500.0) / 500.0)
+    vector.append(min(max(state.opp_speed, 0.0), 500.0) / 500.0)
+    vector.append(_clip01(state.belief_top))
+    vector.append(min(max(state.roles_alive, 0.0), 4.0) / 4.0)
     if len(vector) != STATE_DIM:
         raise RuntimeError(f"state vector is {len(vector)}, expected {STATE_DIM}")
     return vector

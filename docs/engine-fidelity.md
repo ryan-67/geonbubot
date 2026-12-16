@@ -14,12 +14,17 @@ Checked on 2026-12-16 against that build, using one-move scripted states
 | Tackle (Normal) into Snorlax (Normal) | 100% |
 | Growth (status) into Squirtle | 0% |
 
+The default move search is an iterative-deepening expectiminimax over that
+forward model: each ply is one simultaneous turn, opponent moves are averaged,
+and a deeper ply is kept only when it finishes inside the time budget
+(default 3000 ms). A unit check on Charizard's Flamethrower versus Earthquake
+into Water/Flying reaches depth of at least 2 and prefers Flamethrower.
+
 ## Gaps
 
-- The live adapter fills only the active Pokémon and sends Normal/typeless
-  when it asks the engine to re-rank a decision. Types, abilities, items, and
-  the bench are not fully reconstructed, so engine scores are a bonus on top
-  of the one-ply type chart, not a full battle sim.
+- The live adapter sends the active Pokémon, its known types, speed, and the
+  sampled opponent moves. The bench, most abilities, and Mega Evolution are
+  still not reconstructed.
 - Mega Evolution is not sent (`mega_evolved` stays false).
 - Side conditions, weather, and status in the engine state stay at defaults
   during that bonus search.

@@ -31,6 +31,7 @@ class SearchChoice:
     index: int
     source: str
     scores: tuple[float, ...]
+    depth: int = 1
 
 
 def search(
@@ -49,17 +50,15 @@ def search(
     """
     if not actions:
         raise ValueError("search requires at least one action")
+    engine = _engine_choice(state, actions, opponent_moves, our_types, net, search_ms)
+    if engine is not None:
+        return engine
     scores = _one_ply(state, actions, opponent_moves, our_types)
     source = "one-ply"
     if net is not None:
         scores, source = _blend_net(state, actions, our_types, scores, net)
-    if search_ms > 0:
-        engine_scores = _engine_scores(state, actions, search_ms)
-        if engine_scores is not None and len(engine_scores) == len(scores):
-            scores = [base + extra for base, extra in zip(scores, engine_scores, strict=True)]
-            source = "engine"
     best = max(range(len(scores)), key=lambda index: (scores[index], -index))
-    return SearchChoice(index=best, source=source, scores=tuple(scores))
+    return SearchChoice(index=best, source=source, scores=tuple(scores), depth=1)
 
 
 def _one_ply(
@@ -105,6 +104,8 @@ def _blend_net(
     our_types: tuple[str, ...],
     scores: list[float],
     net: LoadedNet,
+    *,
+    scale: float = 15.0,
 ) -> tuple[list[float], str]:
     from geonbubot.models.features import state_vector
 
@@ -116,19 +117,43 @@ def _blend_net(
     if len(net_scores) != len(scores):
         return scores, "one-ply"
     blended = [
-        base + 15.0 * net_score + 10.0 * win_p
+        base + scale * net_score + scale * win_p
         for base, net_score in zip(scores, net_scores, strict=True)
     ]
     return blended, "net"
 
 
-def _engine_scores(
+def _engine_choice(
     state: PublicState,
     actions: Sequence[ActionOption],
+    opponent_moves: Sequence[ActionOption],
+    our_types: tuple[str, ...],
+    net: LoadedNet | None,
     search_ms: int,
-) -> list[float] | None:
+) -> SearchChoice | None:
+    moves = [action for action in actions if action.kind == "move"]
+    if search_ms <= 0 or not moves:
+        return None
     try:
-        from geonbubot.engine.bridge import engine_action_bonus
+        from geonbubot.engine.multiplys import search_moves
     except ImportError:
         return None
-    return engine_action_bonus(state, actions, search_ms)
+    found = search_moves(state, moves, opponent_moves, search_ms, net, our_types)
+    if found is None or found.depth < 2:
+        return None
+    scores = [action.switch_hp - state.opp_hp for action in actions]
+    cursor = 0
+    for index, action in enumerate(actions):
+        if action.kind != "move":
+            continue
+        scores[index] = found.scores[cursor]
+        cursor += 1
+    if net is not None:
+        scores, _source = _blend_net(state, actions, our_types, scores, net, scale=0.25)
+    best = max(range(len(scores)), key=lambda index: (scores[index], -index))
+    return SearchChoice(
+        index=best,
+        source=f"engine-depth-{found.depth}",
+        scores=tuple(scores),
+        depth=found.depth,
+    )

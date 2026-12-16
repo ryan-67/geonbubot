@@ -34,7 +34,7 @@ class GeonbuPlayer(Player):
         *args: object,
         snapshot: RandbatsSnapshot | None = None,
         net: LoadedNet | None = None,
-        search_ms: int = 0,
+        search_ms: int = 3000,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -53,7 +53,7 @@ class GeonbuPlayer(Player):
         actions = _actions(battle)
         if not actions:
             return self.choose_random_move(battle)
-        state = _public_state(battle)
+        state = _public_state(battle, self.snapshot)
         threats = _threats(battle, self.snapshot)
         our_types = _type_names(getattr(battle, "active_pokemon", None))
         choice = search(
@@ -118,9 +118,10 @@ def _actions(battle: AbstractBattle) -> list[ActionOption]:
     return options
 
 
-def _public_state(battle: AbstractBattle) -> PublicState:
+def _public_state(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> PublicState:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
+    belief_top, roles_alive = _belief(theirs, snapshot)
     return PublicState(
         our_hp=_hp(ours),
         opp_hp=_hp(theirs),
@@ -138,7 +139,22 @@ def _public_state(battle: AbstractBattle) -> PublicState:
         weather=str(getattr(battle, "weather", "") or ""),
         our_species=normalize_name(getattr(ours, "species", "") or ""),
         opp_species=normalize_name(getattr(theirs, "species", "") or ""),
+        our_speed=_speed(ours),
+        opp_speed=_speed(theirs),
+        belief_top=belief_top,
+        roles_alive=roles_alive,
     )
+
+
+def _belief(pokemon: object, snapshot: RandbatsSnapshot) -> tuple[float, float]:
+    species = str(getattr(pokemon, "species", "") or "")
+    if not species:
+        return 1.0, 1.0
+    revealed = frozenset(normalize_name(move) for move in getattr(pokemon, "moves", {}))
+    posterior = update_posterior(species, Evidence(moves=revealed), snapshot)
+    alive = [role for role in posterior.roles if role.posterior > 0]
+    top = max((role.posterior for role in alive), default=1.0)
+    return top, float(len(alive) or 1)
 
 
 def _threats(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> list[ActionOption]:
@@ -171,6 +187,13 @@ def _type_names(pokemon: object) -> tuple[str, ...]:
             continue
         names.append(str(getattr(item, "name", item)))
     return tuple(names)
+
+
+def _speed(pokemon: object) -> float:
+    stats = getattr(pokemon, "stats", None) or {}
+    if isinstance(stats, dict):
+        return float(stats.get("spe", 0) or 0)
+    return float(getattr(stats, "spe", 0) or 0)
 
 
 def _hp(pokemon: object) -> float:

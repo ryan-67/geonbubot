@@ -48,7 +48,7 @@ def play_ladder(
     username: str | None = None,
     password: str | None = None,
     csv_path: Path = Path("data/ladder/results.csv"),
-    search_ms: int = 0,
+    search_ms: int = 3000,
     net: LoadedNet | None = None,
     pause_s: float = 2.0,
 ) -> LadderSummary:

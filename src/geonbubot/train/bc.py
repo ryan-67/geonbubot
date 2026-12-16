@@ -22,6 +22,7 @@ class TrainStats:
     epochs: int
     train_accuracy: float
     holdout_accuracy: float
+    holdout_top3: float
     holdout_rows: int
 
 
@@ -49,11 +50,17 @@ def train_policy(
     optimizer = torch.optim.Adam(module.parameters(), lr=lr)
     for _ in range(epochs):
         _epoch(module, optimizer, train, rng)
+    train_top1, _train_top3 = _accuracy(module, train)
+    if holdout:
+        holdout_top1, holdout_top3 = _accuracy(module, holdout)
+    else:
+        holdout_top1, holdout_top3 = train_top1, _train_top3
     return module, TrainStats(
         rows=len(rows),
         epochs=epochs,
-        train_accuracy=_accuracy(module, train),
-        holdout_accuracy=_accuracy(module, holdout) if holdout else _accuracy(module, train),
+        train_accuracy=train_top1,
+        holdout_accuracy=holdout_top1,
+        holdout_top3=holdout_top3,
         holdout_rows=len(holdout),
     )
 
@@ -91,11 +98,12 @@ def _epoch(
             optimizer.step()
 
 
-def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> float:
+def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> tuple[float, float]:
     if not rows:
-        return 0.0
+        return 0.0, 0.0
     module.eval()
-    correct = 0
+    top1 = 0
+    top3 = 0
     with torch.no_grad():
         groups: dict[int, list[DecisionRow]] = defaultdict(list)
         for row in rows:
@@ -107,6 +115,13 @@ def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> float:
                 dtype=torch.float32,
             )
             scores, _values = module(states, actions)
-            chosen = scores.argmax(dim=1).tolist()
-            correct += sum(int(pred == row.label) for pred, row in zip(chosen, batch, strict=True))
-    return correct / len(rows)
+            order = scores.argsort(dim=1, descending=True)
+            labels = [row.label for row in batch]
+            top1 += sum(
+                int(int(rank[0]) == label) for rank, label in zip(order, labels, strict=True)
+            )
+            top3 += sum(
+                int(label in {int(item) for item in rank[:3]})
+                for rank, label in zip(order, labels, strict=True)
+            )
+    return top1 / len(rows), top3 / len(rows)

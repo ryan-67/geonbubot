@@ -21,6 +21,7 @@ from geonbubot.agent.baselines import MaxDamagePlayer
 from geonbubot.agent.player import GeonbuPlayer
 from geonbubot.agent.smoke import require_local_websocket
 from geonbubot.data.decisions import DecisionRow
+from geonbubot.eval.elo import wilson_interval
 from geonbubot.formats import BATTLE_FORMAT
 from geonbubot.models.features import ActionOption, PublicState, action_vector, state_vector
 from geonbubot.models.net import LoadedNet, PolicyValueNet, load_net, save_net
@@ -45,7 +46,7 @@ def run_selfplay(
     games: int,
     websocket_url: str,
     weights: Path,
-    search_ms: int = 0,
+    search_ms: int = 3000,
     compare_games: int = 4,
 ) -> list[SelfPlayReport]:
     """Play, train, and maybe replace ``weights``. Returns one report per iteration."""
@@ -77,9 +78,9 @@ def run_selfplay(
         kept = True
         if current is not None and compare_games > 0:
             new_wins = asyncio.run(
-                _compare(websocket_url, compare_games, candidate, current),
+                _compare(websocket_url, compare_games, candidate, current, search_ms),
             )
-            kept = new_wins * 2 >= compare_games
+            kept = wilson_interval(new_wins, compare_games).low > 0.5
         if kept:
             save_net(
                 module,
@@ -147,6 +148,7 @@ async def _compare(
     games: int,
     challenger: LoadedNet,
     incumbent: LoadedNet,
+    search_ms: int,
 ) -> int:
     suffix = uuid.uuid4().hex[:6]
     server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
@@ -155,7 +157,7 @@ async def _compare(
         battle_format=BATTLE_FORMAT,
         server_configuration=server,
         max_concurrent_battles=1,
-        search_ms=0,
+        search_ms=search_ms,
         net=challenger,
         log_level=logging.WARNING,
     )
@@ -164,7 +166,7 @@ async def _compare(
         battle_format=BATTLE_FORMAT,
         server_configuration=server,
         max_concurrent_battles=1,
-        search_ms=0,
+        search_ms=search_ms,
         net=incumbent,
         log_level=logging.WARNING,
     )
