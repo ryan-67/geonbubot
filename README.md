@@ -8,8 +8,10 @@ built to get stronger from data. A belief model tracks which sets are still
 possible, search plays out sampled worlds, and small policy and value networks
 are trained on public replays and then on self-play.
 
-Status: **S1 scaffold**. Two baselines can finish a local game. Nothing here is
-ladder-ready, and this repository does not log in to the public ladder.
+Status: **S2 data ingest**. The gen6 set distribution is pinned, and public
+replays can be fetched into a local cache. Two baselines can finish a local
+game. Belief, search, and training are not implemented. Nothing here logs in
+to the public ladder.
 
 [![CI](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml)
 [![Secrets](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml)
@@ -71,7 +73,7 @@ opponent process. Its code is not vendored and is not a dependency.
 ## Roadmap
 
 - [x] **S1** — Project scaffold, local Showdown, random-legal and max-damage baselines, one smoke game
-- [ ] **S2** — Pinned gen6 set snapshot and a rate-limited replay fetcher
+- [x] **S2** — Pinned gen6 set snapshot, a rate-limited replay fetcher, and a rating-count probe
 - [ ] **S3** — Enumerative belief model and damage-consistency filter
 - [ ] **S4** — Arena, heuristic baseline, Elo with confidence intervals
 - [ ] **S5** — Input-log re-simulation and a go/no-go on privileged-information training
@@ -114,6 +116,22 @@ make typecheck
 make test
 ```
 
+## Data
+
+The gen6 random-battle sets and occurrence stats are pinned in
+`data/sets/gen6randombattle/` (the JSON, its sha256, and the UTC fetch date).
+Public replays download into `data/replays/`, which is gitignored, and are not
+redistributed. The derived index hashes usernames. Search does not honor a
+rating filter, so `--min-rating` is applied locally and skips unrated games.
+
+```bash
+uv run geonbubot fetch-sets
+uv run geonbubot fetch-replays --limit 20 --min-rating 1500
+uv run geonbubot probe-replays --max-requests 50
+```
+
+Counts from one capped search are in [docs/data-probe.md](docs/data-probe.md).
+
 ## Results
 
 No rated games and no arena table yet. The smoke battle only checks that one
@@ -138,6 +156,8 @@ over at least 200 rated games. Those gates are not claimed here.
 ```
 src/geonbubot/    agent, belief, search, models, data, train, eval, ladder
 tests/            unit tests, plus one integration smoke battle
+data/sets/        pinned gen6randombattle snapshot
+data/replays/     local replay cache (gitignored, not redistributed)
 scripts/          local Showdown
 docker/           Showdown image
 docs/design.md    architecture and session plan
