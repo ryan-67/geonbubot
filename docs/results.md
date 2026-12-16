@@ -1,13 +1,15 @@
 # Local evaluation
 
-Date: 2026-12-16. Checkpoint: `src/geonbubot/models/checkpoints/policy.npz`,
-self-play iteration 2, started from the behavior-cloned net.
+Date: 2026-12-16. This table is a 0 ms search run of 20 games. The
+checkpoint file has since been replaced by the behavior-cloning fit described
+in `docs/model-card.md` (80,745 rows, holdout top-1 0.2018, holdout top-3
+0.5452). These rows are not a measurement of that file, and they are not a
+measurement of the 3 second poke-engine search.
 
 Each matchup is 20 games of `gen6randombattle` on a local Pokémon Showdown
 server. The agent and the opponent each send half of the challenges. Search
 budget was 0 ms: one-ply type-chart scores plus the policy-value net, with
-max-damage as the fallback. This run did not use the multi-second poke-engine
-search.
+max-damage as the fallback.
 
 Ties would count as not-wins. There were none. The interval is a 95% Wilson
 interval. Elo is the logistic map of the win rate against a 1000-rated
