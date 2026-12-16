@@ -21,7 +21,7 @@ _PACKAGES = (
 
 
 def test_version_matches_project_metadata() -> None:
-    assert __version__ == "0.0.1"
+    assert __version__ == "0.1.0"
 
 
 @pytest.mark.parametrize("name", _PACKAGES)

@@ -8,10 +8,10 @@ built to get stronger from data. A belief model tracks which sets are still
 possible, search plays out sampled worlds, and small policy and value networks
 are trained on public replays and then on self-play.
 
-Status: **S2 data ingest**. The gen6 set distribution is pinned, and public
-replays can be fetched into a local cache. Two baselines can finish a local
-game. Belief, search, and training are not implemented. Nothing here logs in
-to the public ladder.
+Status: **v0.1.0**. A belief model, a one-ply search, and a small policy-value
+net trained on public replays and a short self-play run. Local eval is in
+[docs/results.md](docs/results.md). This repository has not played the public
+ladder.
 
 [![CI](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml)
 [![Secrets](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml)
@@ -66,26 +66,28 @@ flowchart LR
   replays -->|offline re-simulation| store
 ```
 
-`poke-engine` (MIT) is the intended forward model inside search. It is not
-linked in this session. Foul Play is GPL-3.0 and is only ever an external
-opponent process. Its code is not vendored and is not a dependency.
+`poke-engine` (MIT) can re-rank moves when `scripts/build-engine.sh` has built
+the gen6 extension. Without it, search still returns a one-ply action. Foul
+Play is GPL-3.0 and is only ever an external process. Its code is not
+vendored and is not a dependency. Fidelity notes are in
+[docs/engine-fidelity.md](docs/engine-fidelity.md).
 
 ## Roadmap
 
 - [x] **S1** — Project scaffold, local Showdown, random-legal and max-damage baselines, one smoke game
 - [x] **S2** — Pinned gen6 set snapshot, a rate-limited replay fetcher, and a rating-count probe
-- [ ] **S3** — Enumerative belief model and damage-consistency filter
-- [ ] **S4** — Arena, heuristic baseline, Elo with confidence intervals
-- [ ] **S5** — Input-log re-simulation and a go/no-go on privileged-information training
-- [ ] **S6** — Belief calibration and a behavior-cloned policy
-- [ ] **S7** — Value net and a 1-ply agent that uses the belief
-- [ ] **S8** — poke-engine bridge and DUCT search
-- [ ] **S9** — Net-guided search and a move clock
-- [ ] **S10** — Self-play and a checkpoint league
-- [ ] **S11** — Ablations and search-budget tuning
-- [ ] **S12** — Ladder harness: reconnect, timers, one battle at a time
-- [ ] **S13** — Rated games and a comparison against the local gates
-- [ ] **S14** — Model card, packaged weights, and a tagged release
+- [x] **S3** — Role posterior from revealed moves, ability, item, and an implied item
+- [x] **S4** — Local arena, Wilson intervals, results table
+- [ ] **S5** — Input-log re-simulation
+- [x] **S6** — Behavior-cloned policy on public replay decisions
+- [x] **S7** — Value head and a 1-ply agent that uses the belief
+- [ ] **S8** — Full poke-engine state and deep DUCT (optional gen6 build and a short bonus search exist)
+- [ ] **S9** — Multi-second net-guided search as the default
+- [x] **S10** — A short self-play loop that can keep a better checkpoint
+- [ ] **S11** — Ablations
+- [x] **S12** — Ladder command, one battle at a time, local by default
+- [ ] **S13** — Public ladder games
+- [x] **S14** — Model card, committed weights, v0.1.0
 
 ## Quickstart
 
@@ -132,24 +134,41 @@ uv run geonbubot probe-replays --max-requests 50
 
 Counts from one capped search are in [docs/data-probe.md](docs/data-probe.md).
 
+Train on the local cache, then evaluate on the local server:
+
+```bash
+uv run geonbubot train bc --epochs 4
+uv run geonbubot train selfplay --iterations 3 --games 2
+uv run geonbubot eval --games 20 --search-ms 0
+uv run geonbubot play --games 1
+```
+
+`geonbubot ladder --games N` plays one battle at a time. Against loopback it
+uses a local opponent and writes `data/ladder/results.csv` with hashed
+usernames. A public websocket is refused unless `GEONBUBOT_ALLOW_LADDER=1`.
+
+Gen6 poke-engine, optional:
+
+```bash
+bash scripts/build-engine.sh
+```
+
 ## Results
 
-No rated games and no arena table yet. The smoke battle only checks that one
-local game finishes.
+20 local games each on 2026-12-16, search budget 0 ms (one-ply plus the
+shipped net). Full notes are in [docs/results.md](docs/results.md). The model
+card is [docs/model-card.md](docs/model-card.md).
 
-| Match | Games | Win rate | 95% CI | Notes |
-| --- | ---: | ---: | --- | --- |
-| vs random-legal | — | — | — | smoke only, S1 |
-| vs max-damage | — | — | — | smoke only, S1 |
-| vs heuristic | — | — | — | S4 |
-| vs external Foul Play | — | — | — | S4, separate process |
-| Ladder GXE / Elo | — | — | — | S13 |
+| Opponent | Games | Wins | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | --- |
+| random-legal | 20 | 19 | 0.950 | 0.764-0.991 |
+| max-damage | 20 | 19 | 0.950 | 0.764-0.991 |
+| simple-heuristics | 20 | 8 | 0.400 | 0.219-0.613 |
 
-Local gates, once the arena exists: at least 300 games, win rate at least 99%
-versus random, 95% versus max-damage, and 85% versus the heuristic. Parity
-with a pinned external Foul Play build is a lower confidence bound of 45%.
-Competitive ladder play, later, means GXE at least 75% and Elo at least 1550
-over at least 200 rated games. Those gates are not claimed here.
+The design's local gates (300 games, 99% vs random, 95% vs max-damage, 85%
+vs a heuristic) are not met. This sample beats the two weak baselines and
+loses to SimpleHeuristics. No public ladder games have been played. Foul Play
+was not run.
 
 ## Layout
 

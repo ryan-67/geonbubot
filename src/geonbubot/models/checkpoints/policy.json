@@ -1,0 +1,8 @@
+{
+  "state_dim": 42,
+  "action_dim": 10,
+  "hidden": 64,
+  "source": "selfplay",
+  "iteration": 2,
+  "rows": 48
+}
