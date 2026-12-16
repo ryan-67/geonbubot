@@ -479,20 +479,20 @@ def _pokemon(
 def _status_id(status: str) -> str:
     key = "".join(char for char in status.casefold() if char.isalnum())
     return {
-        "brn": "brn",
-        "burn": "brn",
-        "par": "par",
-        "paralyze": "par",
-        "paralysis": "par",
-        "psn": "psn",
-        "poison": "psn",
-        "tox": "tox",
-        "toxic": "tox",
-        "slp": "slp",
-        "sleep": "slp",
-        "frz": "frz",
-        "freeze": "frz",
-    }.get(key, "none")
+        "brn": "BURN",
+        "burn": "BURN",
+        "par": "PARALYZE",
+        "paralyze": "PARALYZE",
+        "paralysis": "PARALYZE",
+        "psn": "POISON",
+        "poison": "POISON",
+        "tox": "TOXIC",
+        "toxic": "TOXIC",
+        "slp": "SLEEP",
+        "sleep": "SLEEP",
+        "frz": "FREEZE",
+        "freeze": "FREEZE",
+    }.get(key, "NONE")
 
 
 def _species_id(species: str) -> str:

@@ -73,6 +73,26 @@ def test_search_switches_into_an_immunity() -> None:
     assert choice.index == 1
 
 
+def test_status_names_do_not_crash_the_engine() -> None:
+    from dataclasses import replace
+
+    state = replace(
+        blank_state(),
+        our_status="psn",
+        opp_status="brn",
+        our_species="charizard",
+        opp_species="blastoise",
+    )
+    choice = search(
+        state,
+        [move_option("flamethrower", ("water",))],
+        opponent_moves=(move_option("scald", ("fire", "flying")),),
+        our_types=("fire", "flying"),
+        search_ms=400,
+    )
+    assert choice.source.startswith("engine-depth-")
+
+
 def test_life_orb_damage_is_higher_than_no_item() -> None:
     import poke_engine
 
