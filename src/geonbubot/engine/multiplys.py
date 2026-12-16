@@ -31,10 +31,15 @@ class _Budget(Exception):
 
 @dataclass(frozen=True)
 class MultiPlyResult:
-    """Scores aligned with the move list, and how many turns were completed."""
+    """Scores aligned with the move list, and how many turns were completed.
+
+    ``switches`` is ``(species id, score)`` for bench Pokémon that were
+    searched as a switch on the same scale as ``scores``.
+    """
 
     scores: tuple[float, ...]
     depth: int
+    switches: tuple[tuple[str, float], ...] = ()
 
 
 def search_moves(
@@ -44,6 +49,7 @@ def search_moves(
     search_ms: int,
     net: LoadedNet | None,
     our_types: tuple[str, ...],
+    switches: Sequence[ActionOption] = (),
 ) -> MultiPlyResult | None:
     """Search deeper than one ply. None when the engine cannot run."""
     if not engine_available() or search_ms <= 0 or not moves:
@@ -55,20 +61,24 @@ def search_moves(
     if not our_ids:
         return None
     try:
-        engine_state = _engine_state(poke_engine, state, our_ids, opp_ids, our_types, moves)
+        engine_state = _engine_state(
+            poke_engine, state, our_ids, opp_ids, our_types, moves, switches
+        )
     except (TypeError, ValueError, RuntimeError, AttributeError):
         return None
     deadline = time.perf_counter() + search_ms / 1000.0
     completed: list[float] | None = None
+    completed_switches: list[tuple[str, float]] = []
     depth_done = 0
     last_cost = 0.0
+    branch = _branch(our_ids, opp_ids) + len(switches)
     for depth in range(1, 5):
         remaining = deadline - time.perf_counter()
-        if depth > 1 and last_cost > 0 and last_cost * _branch(our_ids, opp_ids) > remaining:
+        if depth > 1 and last_cost > 0 and last_cost * branch > remaining:
             break
         started = time.perf_counter()
         try:
-            scores = _root_scores(
+            scores, switch_scores = _root_scores(
                 poke_engine,
                 engine_state,
                 our_ids,
@@ -78,17 +88,23 @@ def search_moves(
                 net,
                 state,
                 _opp_weights(state.opp_species, opp_ids),
+                switches,
             )
         except _Budget:
             break
         except (TypeError, ValueError, RuntimeError, AttributeError):
             break
         completed = scores
+        completed_switches = switch_scores
         depth_done = depth
         last_cost = time.perf_counter() - started
     if completed is None or depth_done < 1:
         return None
-    return MultiPlyResult(scores=tuple(completed), depth=depth_done)
+    return MultiPlyResult(
+        scores=tuple(completed),
+        depth=depth_done,
+        switches=tuple(completed_switches),
+    )
 
 
 def _branch(our_ids: list[str], opp_ids: list[str]) -> int:
@@ -105,7 +121,8 @@ def _root_scores(
     net: LoadedNet | None,
     public: PublicState,
     opp_weights: list[float],
-) -> list[float]:
+    switches: Sequence[ActionOption],
+) -> tuple[list[float], list[tuple[str, float]]]:
     scores: list[float] = []
     for our in our_ids:
         scores.append(
@@ -122,7 +139,27 @@ def _root_scores(
                 public,
             )
         )
-    return scores
+    switch_scores: list[tuple[str, float]] = []
+    for action in switches:
+        species = _species_id(action.name)
+        switch_scores.append(
+            (
+                species,
+                _weighted_opp(
+                    poke_engine,
+                    engine_state,
+                    species,
+                    opp_ids,
+                    opp_weights,
+                    our_ids,
+                    depth,
+                    deadline,
+                    net,
+                    public,
+                ),
+            )
+        )
+    return scores, switch_scores
 
 
 def _weighted_opp(
@@ -201,16 +238,21 @@ def _turn_value(
     net: LoadedNet | None,
     public: PublicState,
 ) -> float:
-    weights = _opp_weights(public.opp_species, opp_ids)
+    our_side = engine_state.side_one  # type: ignore[attr-defined]
+    their_side = engine_state.side_two  # type: ignore[attr-defined]
+    our_moves = _slot_moves(_active(our_side)) or our_ids
+    opponent = _active(their_side)
+    opp_moves = _slot_moves(opponent) or opp_ids
+    weights = _opp_weights(str(getattr(opponent, "id", public.opp_species)), opp_moves)
     best = -10.0
-    for our in our_ids:
+    for our in our_moves:
         best = max(
             best,
             _weighted_opp(
                 poke_engine,
                 engine_state,
                 our,
-                opp_ids,
+                opp_moves,
                 weights,
                 our_ids,
                 depth,
@@ -260,11 +302,13 @@ def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> f
     if net is None:
         return heuristic
     try:
-        us = engine_state.side_one.pokemon[0]  # type: ignore[attr-defined]
-        them = engine_state.side_two.pokemon[0]  # type: ignore[attr-defined]
+        our_side = engine_state.side_one  # type: ignore[attr-defined]
+        their_side = engine_state.side_two  # type: ignore[attr-defined]
+        us = _active(our_side)
+        them = _active(their_side)
         leaf_state = PublicState(
-            our_hp=_ratio(us.hp, us.maxhp),
-            opp_hp=_ratio(them.hp, them.maxhp),
+            our_hp=_ratio(getattr(us, "hp", 0), getattr(us, "maxhp", 1)),
+            opp_hp=_ratio(getattr(them, "hp", 0), getattr(them, "maxhp", 1)),
             turn=min(public.turn + 1, 40),
             our_remaining=public.our_remaining,
             opp_remaining=public.opp_remaining,
@@ -277,10 +321,10 @@ def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> f
             our_spikes=public.our_spikes,
             opp_spikes=public.opp_spikes,
             weather=public.weather,
-            our_species=str(us.id),
-            opp_species=str(them.id),
-            our_speed=float(us.speed),
-            opp_speed=float(them.speed),
+            our_species=str(getattr(us, "id", "")),
+            opp_species=str(getattr(them, "id", "")),
+            our_speed=float(getattr(us, "speed", 0) or 0),
+            opp_speed=float(getattr(them, "speed", 0) or 0),
             belief_top=public.belief_top,
             roles_alive=public.roles_alive,
         )
@@ -292,9 +336,38 @@ def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> f
 
 
 def _hp_delta(engine_state: object) -> float:
-    us = engine_state.side_one.pokemon[0]  # type: ignore[attr-defined]
-    them = engine_state.side_two.pokemon[0]  # type: ignore[attr-defined]
-    return _ratio(us.hp, us.maxhp) - _ratio(them.hp, them.maxhp)
+    ours = _party_hp(engine_state.side_one)  # type: ignore[attr-defined]
+    theirs = _party_hp(engine_state.side_two)  # type: ignore[attr-defined]
+    return ours - theirs
+
+
+def _party_hp(side: object) -> float:
+    total = 0.0
+    for mon in side.pokemon:  # type: ignore[attr-defined]
+        ident = str(getattr(mon, "id", "") or "").upper()
+        if ident in {"", "NONE"} or float(getattr(mon, "maxhp", 0) or 0) <= 0:
+            continue
+        total += _ratio(mon.hp, mon.maxhp)
+    return total
+
+
+def _active(side: object) -> object:
+    party = side.pokemon  # type: ignore[attr-defined]
+    index = int(getattr(side, "active_index", 0) or 0)
+    if index < 0 or index >= len(party):
+        return party[0]
+    return party[index]
+
+
+def _slot_moves(pokemon: object) -> list[str]:
+    ids: list[str] = []
+    for move in getattr(pokemon, "moves", ()) or ():
+        ident = str(getattr(move, "id", "") or "").lower()
+        if ident and ident != "none":
+            ids.append(ident)
+        if len(ids) == 4:
+            break
+    return ids
 
 
 def _ratio(current: float, maximum: float) -> float:
@@ -310,32 +383,66 @@ def _engine_state(
     opp_ids: list[str],
     our_types: tuple[str, ...],
     moves: Sequence[ActionOption],
+    switches: Sequence[ActionOption] = (),
 ) -> object:
     defender = moves[0].defender_types if moves else ()
+    ours = [
+        _pokemon(
+            poke_engine,
+            state.our_species or "pikachu",
+            our_types,
+            our_ids,
+            hp_ratio=state.our_hp,
+            speed=state.our_speed,
+            status=state.our_status,
+        )
+    ]
+    for action in switches[:5]:
+        ours.append(
+            _pokemon(
+                poke_engine,
+                action.name,
+                action.switch_types,
+                list(action.switch_moves) or ["tackle"],
+                hp_ratio=action.switch_hp or 1.0,
+                speed=action.switch_speed,
+            )
+        )
+    theirs = [
+        _pokemon(
+            poke_engine,
+            state.opp_species or "geodude",
+            defender,
+            opp_ids,
+            hp_ratio=state.opp_hp,
+            speed=state.opp_speed,
+            status=state.opp_status,
+        )
+    ]
     return poke_engine.State(  # type: ignore[attr-defined]
-        side_one=poke_engine.Side(  # type: ignore[attr-defined]
-            pokemon=[
-                _pokemon(
-                    poke_engine,
-                    state.our_species or "pikachu",
-                    our_types,
-                    our_ids,
-                    hp_ratio=state.our_hp,
-                    speed=state.our_speed,
-                )
-            ]
-        ),
-        side_two=poke_engine.Side(  # type: ignore[attr-defined]
-            pokemon=[
-                _pokemon(
-                    poke_engine,
-                    state.opp_species or "geodude",
-                    defender,
-                    opp_ids,
-                    hp_ratio=state.opp_hp,
-                    speed=state.opp_speed,
-                )
-            ]
+        side_one=_side(poke_engine, ours, state.our_boosts, state.our_rocks, state.our_spikes),
+        side_two=_side(poke_engine, theirs, state.opp_boosts, state.opp_rocks, state.opp_spikes),
+    )
+
+
+def _side(
+    poke_engine: object,
+    pokemon: list[object],
+    boosts: tuple[float, float, float, float, float],
+    rocks: bool,
+    spikes: int,
+) -> object:
+    attack, defense, special_attack, special_defense, speed = boosts
+    return poke_engine.Side(  # type: ignore[attr-defined]
+        pokemon=pokemon,
+        attack_boost=int(attack),
+        defense_boost=int(defense),
+        special_attack_boost=int(special_attack),
+        special_defense_boost=int(special_defense),
+        speed_boost=int(speed),
+        side_conditions=poke_engine.SideConditions(  # type: ignore[attr-defined]
+            stealth_rock=1 if rocks else 0,
+            spikes=max(0, min(3, int(spikes))),
         ),
     )
 
@@ -348,6 +455,7 @@ def _pokemon(
     *,
     hp_ratio: float,
     speed: float,
+    status: str = "",
 ) -> object:
     pair = _type_pair(types)
     maxhp = 100
@@ -363,8 +471,28 @@ def _pokemon(
         item="leftovers",
         nature="serious",
         speed=max(1, int(speed) if speed else 150),
+        status=_status_id(status),
         moves=[poke_engine.Move(id=move, pp=16) for move in moves[:4]],  # type: ignore[attr-defined]
     )
+
+
+def _status_id(status: str) -> str:
+    key = "".join(char for char in status.casefold() if char.isalnum())
+    return {
+        "brn": "brn",
+        "burn": "brn",
+        "par": "par",
+        "paralyze": "par",
+        "paralysis": "par",
+        "psn": "psn",
+        "poison": "psn",
+        "tox": "tox",
+        "toxic": "tox",
+        "slp": "slp",
+        "sleep": "slp",
+        "frz": "frz",
+        "freeze": "frz",
+    }.get(key, "none")
 
 
 def _species_id(species: str) -> str:

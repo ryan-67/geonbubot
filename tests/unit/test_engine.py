@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from geonbubot.engine.bridge import engine_available, scripted_damage
-from geonbubot.models.features import blank_state, move_option
+from geonbubot.models.features import ActionOption, blank_state, move_option
 from geonbubot.search.duct import search
 
 pytestmark = pytest.mark.skipif(not engine_available(), reason="gen6 poke-engine is not installed")
@@ -36,6 +36,41 @@ def test_default_search_is_deeper_than_one_ply() -> None:
     assert choice.depth >= 2
     assert choice.source.startswith("engine-depth-")
     assert choice.index == 0
+
+
+def test_search_switches_into_an_immunity() -> None:
+    from dataclasses import replace
+
+    state = replace(
+        blank_state(),
+        our_hp=0.8,
+        opp_hp=1.0,
+        our_species="blissey",
+        opp_species="golem",
+        our_speed=40,
+        opp_speed=200,
+    )
+    stay = move_option("softboiled", ("rock", "ground"))
+    switch = ActionOption(
+        kind="switch",
+        name="charizard",
+        base_power=0.0,
+        move_type="",
+        stab=False,
+        switch_hp=1.0,
+        switch_types=("fire", "flying"),
+        switch_moves=("flamethrower", "roost"),
+        switch_speed=200.0,
+    )
+    choice = search(
+        state,
+        [stay, switch],
+        opponent_moves=(move_option("earthquake", ("normal",)),),
+        our_types=("normal",),
+        search_ms=1500,
+    )
+    assert choice.source.startswith("engine-depth-")
+    assert choice.index == 1
 
 
 def test_life_orb_damage_is_higher_than_no_item() -> None:

@@ -137,11 +137,12 @@ def _engine_choice(
     # poke-engine stores four moves. Search the strongest four and keep the
     # one-ply score for anything past that.
     ranked = sorted(moves, key=lambda action: action.base_power, reverse=True)[:4]
+    switches = [action for action in actions if action.kind == "switch"][:5]
     try:
         from geonbubot.engine.multiplys import search_moves
     except ImportError:
         return None
-    found = search_moves(state, ranked, opponent_moves, search_ms, net, our_types)
+    found = search_moves(state, ranked, opponent_moves, search_ms, net, our_types, switches)
     if found is None or found.depth < 2:
         return None
     floor = min(found.scores) - 0.05
@@ -150,9 +151,12 @@ def _engine_choice(
         bonus = 0.2 * action.switch_hp if action.kind != "move" else 0.0
         scores.append(floor + bonus)
     by_name = {action.name: score for action, score in zip(ranked, found.scores, strict=True)}
+    by_switch = {species: score for species, score in found.switches}
     for index, action in enumerate(actions):
         if action.kind == "move" and action.name in by_name:
             scores[index] = by_name[action.name]
+        elif action.kind == "switch" and action.name in by_switch:
+            scores[index] = by_switch[action.name]
     if net is not None:
         scores, _source = _blend_net(state, actions, our_types, scores, net, scale=0.25)
     best = max(range(len(scores)), key=lambda index: (scores[index], -index))

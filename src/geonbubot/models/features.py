@@ -65,6 +65,9 @@ class ActionOption:
     stab: bool
     switch_hp: float
     defender_types: tuple[str, ...] = ()
+    switch_types: tuple[str, ...] = ()
+    switch_moves: tuple[str, ...] = ()
+    switch_speed: float = 0.0
 
 
 def blank_state() -> PublicState:

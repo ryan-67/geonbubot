@@ -147,6 +147,8 @@ def _actions(battle: AbstractBattle) -> list[ActionOption]:
         )
     for pokemon in battle.available_switches:
         fraction = float(getattr(pokemon, "current_hp_fraction", 0.0) or 0.0)
+        known = getattr(pokemon, "moves", {}) or {}
+        move_names = tuple(normalize_name(getattr(move, "id", move)) for move in known)[:4]
         options.append(
             ActionOption(
                 kind="switch",
@@ -155,6 +157,9 @@ def _actions(battle: AbstractBattle) -> list[ActionOption]:
                 move_type="",
                 stab=False,
                 switch_hp=fraction,
+                switch_types=_type_names(pokemon),
+                switch_moves=move_names,
+                switch_speed=_speed(pokemon),
             )
         )
     return options
