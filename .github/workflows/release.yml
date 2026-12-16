@@ -1,0 +1,16 @@
+name: Release
+
+# Tagged releases with model weights and a model card land in S14.
+# This workflow is dispatch-only until then so a tag push does not publish
+# an empty release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Release packaging lands in S14."

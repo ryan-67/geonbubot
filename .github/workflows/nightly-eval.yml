@@ -1,0 +1,16 @@
+name: Nightly eval
+
+# The arena does not exist yet. A schedule is added in S4, when matches
+# produce an Elo table. Until then this workflow only runs on demand and
+# reports that there is nothing to score.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Nightly arena eval lands in S4."
