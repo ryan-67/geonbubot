@@ -1,19 +1,26 @@
 """Command line for geonbubot.
 
-S1 implements ``smoke`` against a local server. The other commands are named
-now so the interface stays stable, and they refuse to run until their session.
+``smoke`` plays a local baseline game. ``fetch-sets``, ``fetch-replays``, and
+``probe-replays`` read public data. The other commands are named now so the
+interface stays stable, and they refuse to run until their session.
 """
 
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from geonbubot import __version__
 from geonbubot.agent.smoke import format_smoke_result, play_baseline_battle
+from geonbubot.data.http import HttpError
+from geonbubot.data.probe import probe_replays, render_probe_markdown
+from geonbubot.data.replays import ReplayFetchError, fetch_replays
+from geonbubot.data.sets import SetDataError, fetch_sets, pinned_snapshot_dir
 from geonbubot.env import showdown_settings
+from geonbubot.formats import BATTLE_FORMAT
 
 app = typer.Typer(
     add_completion=False,
@@ -99,10 +106,98 @@ def evaluate() -> None:
     _later("S4", "Evaluation")
 
 
+@app.command("fetch-sets")
+def fetch_sets_cmd(
+    dest: Annotated[
+        Path | None,
+        typer.Option(help="Snapshot directory. Defaults to data/sets/gen6randombattle."),
+    ] = None,
+) -> None:
+    """Download and pin the gen6randombattle sets and stats."""
+    directory = dest if dest is not None else _default_snapshot_dest()
+    try:
+        manifest = fetch_sets(directory)
+    except (SetDataError, HttpError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Pinned {manifest.format_id}: {manifest.species_count} species, "
+        f"{manifest.role_count} roles, fetched {manifest.fetched_on}."
+    )
+    typer.echo(f"sets sha256 {manifest.sets.sha256}")
+    typer.echo(f"stats sha256 {manifest.stats.sha256}")
+
+
 @app.command("fetch-replays")
-def fetch_replays() -> None:
-    """Download public gen6randombattle replays."""
-    _later("S2", "Replay fetch")
+def fetch_replays_cmd(
+    limit: Annotated[int, typer.Option(min=1, help="Full replays to download this run.")] = 20,
+    min_rating: Annotated[
+        int | None,
+        typer.Option(
+            min=0,
+            help="Keep replays rated at least this high. Unrated replays are skipped.",
+        ),
+    ] = None,
+    max_requests: Annotated[
+        int,
+        typer.Option(min=1, max=300, help="Stop after this many HTTP requests."),
+    ] = 100,
+    cache: Annotated[
+        Path,
+        typer.Option(help="Cache directory. Gitignored. Raw replays stay here."),
+    ] = Path("data/replays"),
+) -> None:
+    """Download public gen6randombattle replays into a local cache."""
+    try:
+        result = fetch_replays(
+            cache,
+            limit=limit,
+            min_rating=min_rating,
+            max_requests=max_requests,
+        )
+    except (ReplayFetchError, HttpError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Downloaded {result.downloaded} replays "
+        f"(cached skips {result.skipped_cached}, "
+        f"below min rating {result.skipped_rating}, "
+        f"private {result.skipped_private}) "
+        f"in {result.requests} requests."
+    )
+    if result.exhausted:
+        typer.echo("Search cursor is exhausted.")
+
+
+@app.command("probe-replays")
+def probe_replays_cmd(
+    max_requests: Annotated[
+        int,
+        typer.Option(min=1, max=300, help="Search requests to spend, including one control."),
+    ] = 50,
+    output: Annotated[
+        Path | None,
+        typer.Option(help="Write the markdown report to this path."),
+    ] = None,
+) -> None:
+    """Count recent public gen6randombattle replays by rating."""
+    try:
+        report = probe_replays(max_requests=max_requests)
+    except (ReplayFetchError, HttpError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    text = render_probe_markdown(report)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding="utf-8")
+    typer.echo(text)
+
+
+def _default_snapshot_dest() -> Path:
+    try:
+        return pinned_snapshot_dir()
+    except FileNotFoundError:
+        return Path("data") / "sets" / BATTLE_FORMAT
 
 
 def main() -> None:

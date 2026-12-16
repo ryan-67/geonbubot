@@ -1,0 +1,73 @@
+{
+  "Pineco": {
+    "level": 88,
+    "abilities": {"Sturdy": 1},
+    "items": {"Leftovers": 1},
+    "roles": {
+      "Bulky Support": {
+        "weight": 1,
+        "abilities": {"Sturdy": 1},
+        "items": {"Leftovers": 1},
+        "moves": {"Protect": 1, "Rapid Spin": 1, "Spikes": 1, "Toxic": 1}
+      }
+    }
+  },
+  "Arbok": {
+    "level": 89,
+    "abilities": {"Shed Skin": 0.5084, "Intimidate": 0.4916},
+    "items": {"Black Sludge": 0.5084, "Life Orb": 0.4916},
+    "roles": {
+      "Bulky Setup": {
+        "weight": 0.5084,
+        "abilities": {"Shed Skin": 1},
+        "items": {"Black Sludge": 1},
+        "moves": {"Coil": 1, "Earthquake": 1, "Gunk Shot": 1, "Rest": 1}
+      },
+      "Setup Sweeper": {
+        "weight": 0.4916,
+        "abilities": {"Intimidate": 1},
+        "items": {"Life Orb": 1},
+        "moves": {
+          "Coil": 1,
+          "Earthquake": 1,
+          "Gunk Shot": 1,
+          "Aqua Tail": 0.5036,
+          "Sucker Punch": 0.4964
+        }
+      }
+    }
+  },
+  "Archeops": {
+    "level": 82,
+    "abilities": {"Defeatist": 1},
+    "roles": {
+      "Fast Attacker": {
+        "weight": 1,
+        "abilities": {"Defeatist": 1},
+        "moves": {"Acrobatics": 1, "Earthquake": 1, "Stone Edge": 1, "U-turn": 1}
+      }
+    }
+  },
+  "Wormadam": {
+    "level": 100,
+    "abilities": {"Anticipation": 1},
+    "items": {"Leftovers": 1},
+    "evs": {"atk": 0},
+    "ivs": {"atk": 0},
+    "roles": {
+      "Staller": {
+        "weight": 1,
+        "abilities": {"Anticipation": 1},
+        "items": {"Leftovers": 1},
+        "moves": {
+          "Giga Drain": 1,
+          "Hidden Power Ground": 1,
+          "Protect": 1,
+          "Toxic": 1
+        },
+        "evs": {"atk": 0},
+        "ivs": {"atk": 0, "spa": 30, "spd": 30}
+      }
+    }
+  }
+}

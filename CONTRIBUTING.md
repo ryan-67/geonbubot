@@ -1,7 +1,8 @@
 # Contributing
 
 Thanks for looking. The project is early: S1 is a scaffold plus two baselines
-that can finish one local random battle.
+that can finish one local random battle. S2 pins the gen6 set distribution
+and can fetch public replays into a local cache.
 
 ## Setup
 
@@ -37,8 +38,9 @@ Do not point tests at the public ladder.
 - Keep new dependencies on licenses compatible with MIT. Do not vendor GPL
   code. Foul Play, if it is ever used as an opponent, stays an external
   process pinned by commit.
-- Do not commit `.env`, weights, replays, or a Showdown checkout. Large data
-  is fetched by scripts and described in `data/README.md`.
+- Do not commit `.env`, weights, raw replays, or a Showdown checkout. The
+  pinned set snapshot under `data/sets/gen6randombattle/` is the exception.
+  Fetch details are in `data/README.md`.
 
 ## Scope of a session
 

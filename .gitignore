@@ -28,7 +28,8 @@ node_modules/
 .vscode/
 .DS_Store
 
-# Training artifacts (nothing large is committed; see data/README.md)
+# Training artifacts and local caches. The pinned snapshot in
+# data/sets/gen6randombattle/ is committed. Loose dumps next to it are not.
 *.onnx
 *.safetensors
 *.pt

@@ -1,0 +1,57 @@
+{
+  "Pineco": {
+    "level": 88,
+    "abilities": ["Sturdy"],
+    "items": ["Leftovers"],
+    "roles": {
+      "Bulky Support": {
+        "abilities": ["Sturdy"],
+        "items": ["Leftovers"],
+        "moves": ["Protect", "Rapid Spin", "Spikes", "Toxic"]
+      }
+    }
+  },
+  "Arbok": {
+    "level": 89,
+    "abilities": ["Intimidate", "Shed Skin"],
+    "items": ["Black Sludge", "Life Orb"],
+    "roles": {
+      "Bulky Setup": {
+        "abilities": ["Shed Skin"],
+        "items": ["Black Sludge"],
+        "moves": ["Coil", "Earthquake", "Gunk Shot", "Rest"]
+      },
+      "Setup Sweeper": {
+        "abilities": ["Intimidate"],
+        "items": ["Life Orb"],
+        "moves": ["Aqua Tail", "Coil", "Earthquake", "Gunk Shot", "Sucker Punch"]
+      }
+    }
+  },
+  "Archeops": {
+    "level": 82,
+    "abilities": ["Defeatist"],
+    "roles": {
+      "Fast Attacker": {
+        "abilities": ["Defeatist"],
+        "moves": ["Acrobatics", "Earthquake", "Stone Edge", "U-turn"]
+      }
+    }
+  },
+  "Wormadam": {
+    "level": 100,
+    "abilities": ["Anticipation"],
+    "items": ["Leftovers"],
+    "evs": {"atk": 0},
+    "ivs": {"atk": 0},
+    "roles": {
+      "Staller": {
+        "abilities": ["Anticipation"],
+        "items": ["Leftovers"],
+        "moves": ["Giga Drain", "Hidden Power Ground", "Protect", "Toxic"],
+        "evs": {"atk": 0},
+        "ivs": {"atk": 0, "spa": 30, "spd": 30}
+      }
+    }
+  }
+}

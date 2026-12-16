@@ -1,10 +1,44 @@
 # Data
 
-Nothing large is committed here.
+The pinned gen6randombattle snapshot is committed. Raw replays are not.
 
-S2 pins a snapshot of the gen6 random-battle set distribution and caches public
-replays under this tree (gitignored). Raw replays are not redistributed.
-Derived tables keep usernames hashed.
+## Sets and stats
 
-Until that fetcher exists, do not place credentials, replays, or set dumps in
-this directory.
+`data/sets/gen6randombattle/` holds the publisher's JSON bytes plus
+`manifest.json` (source URL, sha256, byte size, species and role counts, and
+the UTC fetch date).
+
+```bash
+uv run geonbubot fetch-sets
+```
+
+`load_sets()` checks the hashes, then parses species, roles, partial EV/IV
+spreads, and occurrence weights. Role weights are the prior. The stats file
+has no species-level weight. Some roles omit items.
+
+## Replays
+
+`geonbubot fetch-replays` pages `replay.pokemonshowdown.com/search.json` and
+downloads `/<id>.json` into `data/replays/` (gitignored):
+
+- `raw/<id>.json` is the replay with the `password` field removed
+- `index.jsonl` is derived metadata; usernames are sha256 prefixes
+- `state.json` is the resume cursor
+
+```bash
+uv run geonbubot fetch-replays --limit 20 --min-rating 1500
+```
+
+Requests are at most one per second, with a descriptive User-Agent and retries
+on HTTP 429 and 5xx. The server ignores a `rating` query, so `--min-rating`
+filters on this machine and drops unrated replays. A later run with a
+different `--min-rating` needs a new `--cache` directory, because the cursor
+does not go backward.
+
+Do not commit `data/replays/`. Do not redistribute raw replays.
+
+## Probe
+
+`geonbubot probe-replays` counts recent public replays by rating from search
+pages only. It does not download full replays and does not record usernames.
+The latest capped count is `docs/data-probe.md`.

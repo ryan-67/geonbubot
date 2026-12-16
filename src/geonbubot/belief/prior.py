@@ -1,16 +1,17 @@
 """Randbats set prior.
 
-A pinned snapshot of the gen6randombattle role distribution, with occurrence
-weights, is the prior. The snapshot itself is fetched in S2.
+The prior is the pinned gen6randombattle role distribution, including the
+occurrence weights in the stats file. Conditioning that prior on battle
+evidence is S3.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 
-def load_prior() -> None:
-    """Load the versioned gen6 random-battle set prior.
+from geonbubot.data.sets import RandbatsSnapshot, load_sets
 
-    Raises:
-        NotImplementedError: Set ingest lands in S2.
-    """
-    raise NotImplementedError("The randbats set prior lands in S2.")
+
+def load_prior(path: Path | None = None) -> RandbatsSnapshot:
+    """Load the versioned gen6 random-battle set prior."""
+    return load_sets(path)

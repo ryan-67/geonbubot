@@ -8,7 +8,6 @@ import pytest
 
 from geonbubot import __version__
 from geonbubot.belief.posterior import update_posterior
-from geonbubot.data.replays import fetch_replays
 from geonbubot.eval.arena import run_match
 from geonbubot.ladder.session import play_ladder
 from geonbubot.models.policy import policy_logits
@@ -41,7 +40,6 @@ def test_subpackages_import(name: str) -> None:
         (update_posterior, "S3"),
         (search, "S8"),
         (policy_logits, "S6"),
-        (fetch_replays, "S2"),
         (run_match, "S4"),
         (play_ladder, "S12"),
     ],

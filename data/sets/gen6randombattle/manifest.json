@@ -1,0 +1,18 @@
+{
+  "format": "gen6randombattle",
+  "fetched_on": "2026-12-16",
+  "species_count": 482,
+  "role_count": 716,
+  "sets": {
+    "url": "https://data.pkmn.cc/randbats/gen6randombattle.json",
+    "sha256": "1897fc3c3992bf12c17904ac416bda0e40a8d39e680f38d7e3eeab1cd73f55a3",
+    "bytes": 181537,
+    "filename": "sets.json"
+  },
+  "stats": {
+    "url": "https://data.pkmn.cc/randbats/stats/gen6randombattle.json",
+    "sha256": "243a268bb5190b4e5bea8c21e6b28f3ced6559e4634c64dba7e404b95ca0fde5",
+    "bytes": 228955,
+    "filename": "stats.json"
+  }
+}
