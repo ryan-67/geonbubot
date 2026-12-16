@@ -144,7 +144,7 @@ def ladder(
 
 @app.command()
 def arena(
-    games: Annotated[int, typer.Option(min=1, max=100)] = 12,
+    games: Annotated[int, typer.Option(min=1, max=300)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
@@ -156,7 +156,7 @@ def arena(
 
 @app.command("eval")
 def evaluate(
-    games: Annotated[int, typer.Option(min=1, max=100)] = 12,
+    games: Annotated[int, typer.Option(min=1, max=300)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
@@ -226,8 +226,8 @@ def train_bc(
 @train_app.command("selfplay")
 def train_selfplay_cmd(
     iterations: Annotated[int, typer.Option(min=1, max=20)] = 3,
-    games: Annotated[int, typer.Option(min=1, max=30)] = 4,
-    compare_games: Annotated[int, typer.Option(min=0, max=20)] = 4,
+    games: Annotated[int, typer.Option(min=1, max=100)] = 20,
+    compare_games: Annotated[int, typer.Option(min=0, max=200)] = 100,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path, typer.Option()] = Path("src/geonbubot/models/checkpoints/policy.npz"),
