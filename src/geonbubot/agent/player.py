@@ -26,6 +26,7 @@ from geonbubot.belief.observe import (
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
+from geonbubot.engine.native import mcts_pick
 from geonbubot.engine.tactics import tactic_choice
 from geonbubot.models.features import (
     ActionOption,
@@ -90,8 +91,13 @@ class GeonbuPlayer(Player):
         actions = _actions(battle, memory)
         if not actions:
             return self.choose_random_move(battle)
-        # Native MCTS lost a 20-game probe 4-16. Exact damage, hazards,
-        # and the matchup switch are what the loss logs were missing.
+        # MCTS on a state with computed stats. Tactics only if that returns
+        # nothing, which is the drop-out path.
+        picked = mcts_pick(battle, self.snapshot, self.search_ms, memory.implied_item)
+        if picked is not None:
+            order = _order_for_pick(self, battle, picked[0], picked[1])
+            if order is not None:
+                return order
         tactic = tactic_choice(battle)
         if tactic is not None:
             order = _order_for_pick(self, battle, tactic[1], False)

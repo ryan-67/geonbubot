@@ -13,6 +13,51 @@ from geonbubot.engine.native import best_average, mcts_pick, split_choice
 pytestmark = pytest.mark.skipif(not engine_available(), reason="gen6 poke-engine is not installed")
 
 
+def test_species_and_move_ids_are_accepted() -> None:
+    import poke_engine
+
+    cases = (
+        ("rotomwash", "hydropump"),
+        ("hooh", "sacredfire"),
+        ("nidoranm", "poisonjab"),
+        ("pikachu", "hiddenpowerice60"),
+        ("scizor", "uturn"),
+    )
+    for species, move in cases:
+        mon = poke_engine.Pokemon(
+            id=species,
+            level=80,
+            types=("normal", "typeless"),
+            base_types=("normal", "typeless"),
+            hp=100,
+            maxhp=100,
+            ability="none",
+            item="none",
+            nature="serious",
+            speed=100,
+            moves=[poke_engine.Move(id=move, pp=16)],
+        )
+        other = poke_engine.Pokemon(
+            id="geodude",
+            level=80,
+            types=("rock", "ground"),
+            base_types=("rock", "ground"),
+            hp=100,
+            maxhp=100,
+            ability="none",
+            item="none",
+            nature="serious",
+            speed=50,
+            moves=[poke_engine.Move(id="tackle", pp=16)],
+        )
+        state = poke_engine.State(
+            side_one=poke_engine.Side(pokemon=[mon]),
+            side_two=poke_engine.Side(pokemon=[other]),
+        )
+        groups = poke_engine.generate_instructions(state, move, "tackle")
+        assert groups
+
+
 def test_split_choice_marks_mega() -> None:
     assert split_choice("Flamethrower-mega") == ("flamethrower", True)
     assert split_choice("earthquake") == ("earthquake", False)
