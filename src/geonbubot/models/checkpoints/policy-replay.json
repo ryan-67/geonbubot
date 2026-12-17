@@ -1,0 +1,15 @@
+{
+  "state_dim": 46,
+  "action_dim": 10,
+  "hidden": 64,
+  "source": "behavior-cloning",
+  "rows": 96517,
+  "epochs": 5,
+  "train_accuracy": 0.2356,
+  "holdout_accuracy": 0.2319,
+  "holdout_top3": 0.5722,
+  "holdout_rows": 9651,
+  "holdout_brier": 0.2207,
+  "holdout_auc": 0.6916,
+  "replays": 2400
+}

@@ -191,6 +191,7 @@ async def _compare(
         net=challenger,
         log_level=logging.WARNING,
     )
+    new_player.policy_weight = 0.25
     old_player = GeonbuPlayer(
         account_configuration=AccountConfiguration(f"gold{suffix}", None),
         battle_format=BATTLE_FORMAT,

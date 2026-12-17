@@ -30,10 +30,27 @@ Train rows are total minus holdout. Candidates are the species' randbats
 movepool (up to 12 moves), so chance is well below 0.20. Top-3 is the
 useful number.
 
+## Replay fit, 2026-12-17
+
+`policy-replay.npz` is a new fit. The cache held 2,400 public
+`gen6randombattle` replays, every one rated at least 1500 (the fetch
+added 400 to a cache that already had 2,000; search skipped 2,776 rows
+below 1500). Both players' moves become rows. The state vector includes
+HP, boosts, status, hazards, weather, and the role posterior. Five
+epochs, seed 1.
+
+| Split | Rows | Top-1 | Top-3 | Brier | AUC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 86,866 | 0.2356 |  |  |  |
+| Holdout | 9,651 | 0.2319 | 0.5722 | 0.2207 | 0.6916 |
+
+Train rows are total 96,517 minus the holdout. Brier and AUC are the
+value head's P(win) on the holdout. A constant 0.5 predictor has Brier
+0.25. The live policy weight is still 0: MCTS chooses, and this file is
+mixed in only if a later measured game set promotes it.
+
 ## Limits
 
 The net does not see the full team, items, or a reconstructed simulator
-state. It is the fallback when MCTS returns nothing. The 2026-12-17
-200-game table in `docs/results.md` is the multi-world MCTS player, not
-a new fit of this file. The replay cache on that machine had 3 files, so
-the net was not retrained. No public ladder games were played for this card.
+state. Candidate moves are the species' randbats movepool, not the exact
+four moves from the replay. No public ladder games were played for this card.
