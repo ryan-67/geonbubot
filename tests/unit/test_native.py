@@ -110,6 +110,14 @@ def test_encore_locks_the_last_move_slot() -> None:
     assert state.side_one.last_used_move == "move:0"
 
 
+def test_blend_can_override_a_weak_search_score() -> None:
+    from geonbubot.engine.native import _blend
+
+    totals = {("tackle", False): 0.9, ("thunderbolt", False): 0.1}
+    prior = {("thunderbolt", False): 1.0}
+    assert _blend(totals, prior, 0.95)[0] == "thunderbolt"
+
+
 def test_process_pool_searches_two_worlds() -> None:
     from geonbubot.engine.native import WorldPool
 

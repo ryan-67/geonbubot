@@ -93,6 +93,7 @@ def _parse_log(
     remaining = {"p1": 6, "p2": 6}
     boosts: dict[str, list[float]] = {"p1": [0.0] * 5, "p2": [0.0] * 5}
     rocks = {"p1": False, "p2": False}
+    ailments: dict[str, dict[str, str]] = {"p1": {}, "p2": {}}
     spikes = {"p1": 0, "p2": 0}
     turn = 1
     weather = ""
@@ -135,6 +136,8 @@ def _parse_log(
                 turn,
                 weather,
                 belief=_belief(snapshot, active.get(other, ""), revealed[other]),
+                our_status=ailments[side].get(active[side], ""),
+                opp_status=ailments[other].get(active.get(other, ""), ""),
             )
             pending.append((side, move, state))
             revealed[side].add(move)
@@ -152,6 +155,32 @@ def _parse_log(
                 spikes[side] = min(3, spikes[side] + 1)
         elif kind == "-weather" and len(parts) > 2:
             weather = normalize_name(parts[2])
+        elif kind in {"-boost", "-unboost"} and len(parts) > 4:
+            side = _side(parts[2])
+            stat = normalize_name(parts[3])
+            if side is not None and stat in {"atk", "def", "spa", "spd", "spe"}:
+                try:
+                    amount = int(parts[4])
+                except ValueError:
+                    amount = 0
+                if kind == "-unboost":
+                    amount = -amount
+                index = ("atk", "def", "spa", "spd", "spe").index(stat)
+                boosts[side][index] = max(-6.0, min(6.0, boosts[side][index] + amount))
+        elif kind == "-clearboost":
+            side = _side(parts[2]) if len(parts) > 2 else None
+            if side is not None:
+                boosts[side] = [0.0] * 5
+        elif kind == "-status" and len(parts) > 3:
+            side = _side(parts[2])
+            species_name = active.get(side or "")
+            if side is not None and species_name:
+                ailments[side][species_name] = normalize_name(parts[3])
+        elif kind == "-curestatus":
+            side = _side(parts[2]) if len(parts) > 2 else None
+            species_name = active.get(side or "")
+            if side is not None and species_name:
+                ailments[side][species_name] = ""
         elif kind == "faint" and len(parts) > 2:
             side = _side(parts[2])
             if side is not None:
@@ -208,6 +237,8 @@ def _public_state(
     turn: int,
     weather: str,
     belief: tuple[float, float] = (1.0, 1.0),
+    our_status: str = "",
+    opp_status: str = "",
 ) -> PublicState:
     return PublicState(
         our_hp=hp[side],
@@ -217,8 +248,8 @@ def _public_state(
         opp_remaining=remaining[other],
         our_boosts=_boost_tuple(boosts[side]),
         opp_boosts=_boost_tuple(boosts[other]),
-        our_status="",
-        opp_status="",
+        our_status=our_status,
+        opp_status=opp_status,
         our_rocks=rocks[side],
         opp_rocks=rocks[other],
         our_spikes=spikes[side],

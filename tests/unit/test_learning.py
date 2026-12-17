@@ -54,6 +54,30 @@ def test_replay_rows_drop_player_names() -> None:
     assert rows[1].won is False
 
 
+def test_replay_rows_keep_a_burn() -> None:
+    log = "\n".join(
+        [
+            "|player|p1|alpha",
+            "|player|p2|beta",
+            "|switch|p1a: Alpha|Pikachu, L80|100/100",
+            "|switch|p2a: Beta|Gyarados, L80|100/100",
+            "|-status|p1a: Alpha|brn",
+            "|turn|1",
+            "|move|p1a: Alpha|Thunderbolt|p2a: Beta",
+            "|win|alpha",
+        ]
+    )
+    rows = rows_from_replay({"log": log}, load_sets())
+    assert rows
+    assert rows[0].state[15] > 0
+
+
+def test_value_auc_ranks_a_perfect_split() -> None:
+    from geonbubot.train.bc import _auc
+
+    assert _auc([0, 0, 1, 1], [0.1, 0.2, 0.8, 0.9]) == 1.0
+
+
 def test_train_policy_learns_a_constant_label() -> None:
     state = tuple(state_vector(blank_state()))
     tackle = tuple(action_vector(move_option("tackle", ("NORMAL",))))

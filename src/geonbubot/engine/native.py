@@ -124,6 +124,9 @@ def mcts_pick(
     implied_item: str = "",
     worlds: int = 4,
     pool: WorldPool | None = None,
+    prior: dict[tuple[str, bool], float] | None = None,
+    prior_weight: float = 0.0,
+    record: list[dict[tuple[str, bool], float]] | None = None,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -175,7 +178,34 @@ def mcts_pick(
                 totals[key] = totals.get(key, 0.0) + weight * average
     if mass <= 0 or not totals:
         return None
+    if record is not None:
+        record.append(dict(totals))
+    if prior and 0.0 < prior_weight < 1.0:
+        return _blend(totals, prior, prior_weight)
     return max(totals, key=lambda key: totals[key])
+
+
+def _blend(
+    totals: dict[tuple[str, bool], float],
+    prior: dict[tuple[str, bool], float],
+    weight: float,
+) -> tuple[str, bool]:
+    """Mix MCTS averages with a policy distribution over the same choices."""
+    keys = list(totals)
+    search = _softmax_list([totals[key] for key in keys])
+    raw = [max(0.0, prior.get(key, 0.0)) for key in keys]
+    scale = sum(raw) or 1.0
+    mixed = [(1.0 - weight) * left + weight * (right / scale) for left, right in zip(search, raw)]
+    return keys[max(range(len(keys)), key=mixed.__getitem__)]
+
+
+def _softmax_list(values: list[float]) -> list[float]:
+    if not values:
+        return []
+    peak = max(values)
+    weights = [pow(2.718281828, value - peak) for value in values]
+    scale = sum(weights) or 1.0
+    return [item / scale for item in weights]
 
 
 def _expand_worlds(

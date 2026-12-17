@@ -24,6 +24,8 @@ class TrainStats:
     holdout_accuracy: float
     holdout_top3: float
     holdout_rows: int
+    holdout_brier: float
+    holdout_auc: float
 
 
 def train_policy(
@@ -51,10 +53,12 @@ def train_policy(
     for _ in range(epochs):
         _epoch(module, optimizer, train, rng)
     train_top1, _train_top3 = _accuracy(module, train)
+    scored = holdout or train
     if holdout:
         holdout_top1, holdout_top3 = _accuracy(module, holdout)
     else:
         holdout_top1, holdout_top3 = train_top1, _train_top3
+    brier, auc = _value_scores(module, scored)
     return module, TrainStats(
         rows=len(rows),
         epochs=epochs,
@@ -62,6 +66,8 @@ def train_policy(
         holdout_accuracy=holdout_top1,
         holdout_top3=holdout_top3,
         holdout_rows=len(holdout),
+        holdout_brier=brier,
+        holdout_auc=auc,
     )
 
 
@@ -138,3 +144,53 @@ def _accuracy(module: PolicyValueNet, rows: list[DecisionRow]) -> tuple[float, f
                 for rank, label in zip(order, labels, strict=True)
             )
     return top1 / len(rows), top3 / len(rows)
+
+
+def _value_scores(module: PolicyValueNet, rows: list[DecisionRow]) -> tuple[float, float]:
+    """Brier score and ROC AUC of P(win). AUC is 0.5 when one class is missing."""
+    if not rows:
+        return 0.0, 0.5
+    module.eval()
+    probabilities: list[float] = []
+    labels: list[int] = []
+    with torch.no_grad():
+        groups: dict[int, list[DecisionRow]] = defaultdict(list)
+        for row in rows:
+            groups[len(row.actions)].append(row)
+        for batch in groups.values():
+            states = torch.tensor([list(row.state) for row in batch], dtype=torch.float32)
+            actions = torch.tensor(
+                [[list(action) for action in row.actions] for row in batch],
+                dtype=torch.float32,
+            )
+            _scores, values = module(states, actions)
+            probs = torch.sigmoid(values)
+            probabilities.extend(float(item) for item in probs.tolist())
+            labels.extend(1 if row.won else 0 for row in batch)
+    brier = sum((prob - label) ** 2 for prob, label in zip(probabilities, labels, strict=True))
+    brier /= len(labels)
+    return brier, _auc(labels, probabilities)
+
+
+def _auc(labels: list[int], scores: list[float]) -> float:
+    positives = [score for label, score in zip(labels, scores, strict=True) if label == 1]
+    negatives = [score for label, score in zip(labels, scores, strict=True) if label == 0]
+    if not positives or not negatives:
+        return 0.5
+    ordered = sorted((score, label) for label, score in zip(labels, scores, strict=True))
+    rank_sum = 0.0
+    index = 1
+    cursor = 0
+    while cursor < len(ordered):
+        end = cursor
+        while end + 1 < len(ordered) and ordered[end + 1][0] == ordered[cursor][0]:
+            end += 1
+        average_rank = (index + (index + (end - cursor))) / 2
+        for _score, label in ordered[cursor : end + 1]:
+            if label == 1:
+                rank_sum += average_rank
+        index += end - cursor + 1
+        cursor = end + 1
+    return (rank_sum - len(positives) * (len(positives) + 1) / 2) / (
+        len(positives) * len(negatives)
+    )

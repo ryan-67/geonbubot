@@ -213,12 +213,15 @@ def train_bc(
             "holdout_accuracy": round(stats.holdout_accuracy, 4),
             "holdout_top3": round(stats.holdout_top3, 4),
             "holdout_rows": stats.holdout_rows,
+            "holdout_brier": round(stats.holdout_brier, 4),
+            "holdout_auc": round(stats.holdout_auc, 4),
         },
     )
     typer.echo(
         f"rows {stats.rows} epochs {stats.epochs} "
         f"train_acc {stats.train_accuracy:.3f} holdout_top1 {stats.holdout_accuracy:.3f} "
-        f"holdout_top3 {stats.holdout_top3:.3f}"
+        f"holdout_top3 {stats.holdout_top3:.3f} "
+        f"brier {stats.holdout_brier:.3f} auc {stats.holdout_auc:.3f}"
     )
     typer.echo(f"wrote {weights}")
 

@@ -7,6 +7,7 @@ model, the net, or poke-engine raised.
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Mapping
 from threading import Lock
 
@@ -32,9 +33,11 @@ from geonbubot.engine.tactics import tactic_choice
 from geonbubot.models.features import (
     ActionOption,
     PublicState,
+    action_vector,
     move_option,
+    state_vector,
 )
-from geonbubot.models.net import LoadedNet
+from geonbubot.models.net import LoadedNet, score_actions
 from geonbubot.search.duct import search
 from geonbubot.search.worlds import sample_worlds
 
@@ -59,6 +62,7 @@ class GeonbuPlayer(Player):
         self.search_ms = search_ms
         self.pace_s = pace_s
         self.worlds = WorldPool() if engine_available() and search_ms > 0 else None
+        self.policy_weight = 0.0
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -95,6 +99,12 @@ class GeonbuPlayer(Player):
             return self.choose_random_move(battle)
         # MCTS on a state with computed stats. Tactics only if that returns
         # nothing, which is the drop-out path.
+        record: list[dict[tuple[str, bool], float]] = []
+        prior = (
+            _net_prior(self, battle, actions, memory)
+            if self.net is not None and self.policy_weight > 0
+            else None
+        )
         picked = mcts_pick(
             battle,
             self.snapshot,
@@ -102,7 +112,12 @@ class GeonbuPlayer(Player):
             memory.implied_item,
             worlds=12,
             pool=self.worlds,
+            prior=prior,
+            prior_weight=self.policy_weight,
+            record=record,
         )
+        if record:
+            _trace_mcts(self, battle, actions, record[0], memory)
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
@@ -290,6 +305,44 @@ def _candidate_items(species: str, snapshot: RandbatsSnapshot, implied: str) -> 
     if implied and implied not in found:
         found.append(implied)
     return tuple(found[:8])
+
+
+def _net_prior(
+    player: GeonbuPlayer,
+    battle: AbstractBattle,
+    actions: list[ActionOption],
+    memory: BattleMemory,
+) -> dict[tuple[str, bool], float]:
+    """Softmax of the learned policy over the legal actions."""
+    if player.net is None or not actions:
+        return {}
+    state = _public_state(battle, player.snapshot, memory)
+    our_types = _type_names(getattr(battle, "active_pokemon", None))
+    vectors = [action_vector(action, our_types=our_types) for action in actions]
+    scores, _win = score_actions(player.net, state_vector(state), vectors)
+    peak = max(scores) if scores else 0.0
+    weights = [math.exp(score - peak) for score in scores]
+    scale = sum(weights) or 1.0
+    return {
+        (normalize_name(action.name), False): weight / scale
+        for action, weight in zip(actions, weights, strict=True)
+    }
+
+
+def _trace_mcts(
+    player: GeonbuPlayer,
+    battle: AbstractBattle,
+    actions: list[ActionOption],
+    totals: dict[tuple[str, bool], float],
+    memory: BattleMemory,
+) -> None:
+    """Store the MCTS averages lined up with the legal actions."""
+    if not actions:
+        return
+    aligned = [totals.get((normalize_name(action.name), False), 0.0) for action in actions]
+    label = max(range(len(aligned)), key=aligned.__getitem__)
+    state = _public_state(battle, player.snapshot, memory)
+    player.traces.append((state, tuple(actions), label, tuple(aligned)))
 
 
 def _actions(battle: AbstractBattle, memory: BattleMemory | None = None) -> list[ActionOption]:
