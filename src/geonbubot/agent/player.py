@@ -26,6 +26,7 @@ from geonbubot.belief.observe import (
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
+from geonbubot.engine.native import mcts_pick
 from geonbubot.models.features import (
     ActionOption,
     PublicState,
@@ -89,6 +90,11 @@ class GeonbuPlayer(Player):
         actions = _actions(battle, memory)
         if not actions:
             return self.choose_random_move(battle)
+        picked = mcts_pick(battle, self.snapshot, self.search_ms, memory.implied_item)
+        if picked is not None:
+            order = _order_for_pick(self, battle, picked[0], picked[1])
+            if order is not None:
+                return order
         state = _public_state(battle, self.snapshot, memory)
         threats = _threats(battle, self.snapshot, memory.implied_item)
         our_types = _type_names(getattr(battle, "active_pokemon", None))
@@ -132,6 +138,20 @@ def _request_key(battle: AbstractBattle) -> tuple[object, ...]:
         normalize_name(getattr(pokemon, "species", "")) for pokemon in battle.available_switches
     )
     return (getattr(battle, "battle_tag", ""), int(battle.turn), moves, switches)
+
+
+def _order_for_pick(
+    player: GeonbuPlayer, battle: AbstractBattle, name: str, mega: bool
+) -> BattleOrder | None:
+    """Turn an MCTS id into a legal order. None if the id is not legal."""
+    for move in battle.available_moves:
+        if normalize_name(move.id) == name:
+            can_mega = bool(getattr(battle, "can_mega_evolve", False))
+            return player.create_order(move, mega=mega and can_mega)
+    for pokemon in battle.available_switches:
+        if normalize_name(getattr(pokemon, "species", "")) == name:
+            return player.create_order(pokemon)
+    return None
 
 
 def _order_for(player: GeonbuPlayer, battle: AbstractBattle, action: ActionOption) -> BattleOrder:

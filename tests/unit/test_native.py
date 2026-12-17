@@ -1,0 +1,65 @@
+"""Native MCTS parsing and one scripted fainted-active search."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from geonbubot.data.sets import load_sets
+from geonbubot.engine.bridge import engine_available
+from geonbubot.engine.native import best_average, mcts_pick, split_choice
+
+pytestmark = pytest.mark.skipif(not engine_available(), reason="gen6 poke-engine is not installed")
+
+
+def test_split_choice_marks_mega() -> None:
+    assert split_choice("Flamethrower-mega") == ("flamethrower", True)
+    assert split_choice("earthquake") == ("earthquake", False)
+    assert split_choice("switch blissey") == ("blissey", False)
+
+
+def test_best_average_prefers_the_mean_not_the_raw_total() -> None:
+    low_visits = SimpleNamespace(move_choice="a", total_score=100.0, visits=10)
+    high_mean = SimpleNamespace(move_choice="b", total_score=50.0, visits=4)
+    assert best_average([low_visits, high_mean]) is high_mean
+
+
+def test_fainted_active_switches_to_the_healthy_bench() -> None:
+    battle = _battle()
+    picked = mcts_pick(battle, load_sets(), 150)
+    assert picked is not None
+    assert picked[0] == "blissey"
+    assert picked[1] is False
+
+
+def _mon(species: str, hp: int, types: tuple[str, str], moves: tuple[str, ...]) -> SimpleNamespace:
+    return SimpleNamespace(
+        species=species,
+        current_hp=hp,
+        max_hp=100,
+        fainted=hp <= 0,
+        level=80,
+        types=types,
+        item=None,
+        ability=None,
+        status=None,
+        boosts={},
+        stats={"atk": 100, "def": 100, "spa": 100, "spd": 100, "spe": 100},
+        moves={move: SimpleNamespace(id=move, current_pp=16) for move in moves},
+    )
+
+
+def _battle() -> SimpleNamespace:
+    active = _mon("charizard", 0, ("fire", "flying"), ("flamethrower",))
+    blissey = _mon("blissey", 100, ("normal",), ("softboiled", "toxic"))
+    golem = _mon("golem", 100, ("rock", "ground"), ("earthquake",))
+    return SimpleNamespace(
+        active_pokemon=active,
+        opponent_active_pokemon=golem,
+        team={"a": active, "b": blissey},
+        opponent_team={"c": golem},
+        side_conditions={},
+        opponent_side_conditions={},
+        weather=None,
+    )
