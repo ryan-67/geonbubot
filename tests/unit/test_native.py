@@ -110,6 +110,18 @@ def test_encore_locks_the_last_move_slot() -> None:
     assert state.side_one.last_used_move == "move:0"
 
 
+def test_process_pool_searches_two_worlds() -> None:
+    from geonbubot.engine.native import WorldPool
+
+    pool = WorldPool(workers=2)
+    try:
+        picked = mcts_pick(_battle(), load_sets(), 1000, worlds=2, pool=pool)
+    finally:
+        pool.close()
+    assert picked is not None
+    assert picked[0]
+
+
 def test_fainted_active_switches_to_the_healthy_bench() -> None:
     battle = _battle()
     picked = mcts_pick(battle, load_sets(), 150)

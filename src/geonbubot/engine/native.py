@@ -8,9 +8,11 @@ averages.
 
 from __future__ import annotations
 
+import atexit
+import multiprocessing
 import random
 from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
@@ -83,32 +85,64 @@ def split_choice(choice: str) -> tuple[str, bool]:
     return normalize_name(text), False
 
 
+class WorldPool:
+    """Persistent worker processes. Each one owns a poke-engine module.
+
+    The pool is created on the main thread. Search strings cross the process
+    boundary, so the GIL in the parent does not serialize the trees.
+    """
+
+    def __init__(self, workers: int | None = None) -> None:
+        count = workers if workers is not None else min(4, multiprocessing.cpu_count() or 1)
+        self.workers = max(1, count)
+        context = multiprocessing.get_context("spawn")
+        self._executor = ProcessPoolExecutor(
+            max_workers=self.workers,
+            mp_context=context,
+            initializer=_init_worker,
+        )
+        atexit.register(self.close)
+
+    def search(self, blobs: list[str], duration_ms: int) -> list[dict[tuple[str, bool], float]]:
+        """Run one MCTS per blob. A failed world contributes an empty dict."""
+        if not blobs:
+            return []
+        futures = [self._executor.submit(_search_blob, blob, int(duration_ms)) for blob in blobs]
+        found: list[dict[tuple[str, bool], float]] = []
+        for future in futures:
+            found.append(_scores_from(future, timeout=8))
+        return found
+
+    def close(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
+
 def mcts_pick(
     battle: object,
     snapshot: RandbatsSnapshot,
     search_ms: int,
     implied_item: str = "",
     worlds: int = 4,
+    pool: WorldPool | None = None,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
     None only when every world fails. A forced switch still returns the
-    bench species id.
+    bench species id. With a :class:`WorldPool` the search uses up to 12
+    worlds at once.
     """
     if not engine_available() or search_ms <= 0:
         return None
     import poke_engine
 
-    roles = _role_weights(battle, snapshot, worlds)
-    # A short search (the unit probe) stays one world. The wheel holds the GIL,
-    # so the pool below runs worlds one after another.
-    if search_ms < 1000:
-        roles = roles[:1]
-    each = max(150, min(320, search_ms // max(len(roles), 1)))
+    target = 1 if search_ms < 1000 else worlds
+    roles = _role_weights(battle, snapshot, target)
+    plans = _expand_worlds(roles, target)
+    each = 400 if pool is not None and search_ms >= 1000 else max(150, min(320, search_ms))
     jobs: list[tuple[object, float]] = []
-    for role, weight in roles:
+    for role, weight, salt in plans:
         try:
-            state = _state(poke_engine, battle, snapshot, implied_item, role)
+            state = _state(poke_engine, battle, snapshot, implied_item, role, salt)
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
         jobs.append((state, weight))
@@ -116,10 +150,24 @@ def mcts_pick(
         return None
     totals: dict[tuple[str, bool], float] = {}
     mass = 0.0
-    with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as pool:
-        futures = [pool.submit(_search_one, poke_engine, state, each) for state, _w in jobs]
-        for future, (_state_obj, weight) in zip(futures, jobs, strict=True):
-            scores = _scores_from(future)
+    if pool is not None and len(jobs) > 1:
+        blobs: list[str] = []
+        weights: list[float] = []
+        for state, weight in jobs:
+            try:
+                blobs.append(str(state.to_string()))  # type: ignore[attr-defined]
+            except (TypeError, ValueError, RuntimeError, AttributeError):
+                continue
+            weights.append(weight)
+        for scores, weight in zip(pool.search(blobs, each), weights, strict=True):
+            if not scores:
+                continue
+            mass += weight
+            for key, average in scores.items():
+                totals[key] = totals.get(key, 0.0) + weight * average
+    else:
+        for state, weight in jobs:
+            scores = _search_one(poke_engine, state, each)
             if not scores:
                 continue
             mass += weight
@@ -128,6 +176,44 @@ def mcts_pick(
     if mass <= 0 or not totals:
         return None
     return max(totals, key=lambda key: totals[key])
+
+
+def _expand_worlds(
+    roles: list[tuple[str | None, float]], worlds: int
+) -> list[tuple[str | None, float, int]]:
+    """Repeat roles until there are ``worlds`` slots, splitting each weight."""
+    if not roles:
+        return [(None, 1.0, 0)]
+    count = max(1, worlds)
+    raw = [roles[index % len(roles)] for index in range(count)]
+    copies: dict[str | None, int] = {}
+    for role, _weight in raw:
+        copies[role] = copies.get(role, 0) + 1
+    return [(role, weight / copies[role], index) for index, (role, weight) in enumerate(raw)]
+
+
+_ENGINE: object | None = None
+
+
+def _init_worker() -> None:
+    global _ENGINE
+    import poke_engine
+
+    _ENGINE = poke_engine
+
+
+def _search_blob(blob: str, duration_ms: int) -> dict[tuple[str, bool], float]:
+    engine = _ENGINE
+    if engine is None:
+        _init_worker()
+        engine = _ENGINE
+    if engine is None:
+        return {}
+    try:
+        state = engine.State.from_string(blob)  # type: ignore[attr-defined]
+    except (TypeError, ValueError, RuntimeError, AttributeError):
+        return {}
+    return _search_one(engine, state, duration_ms)
 
 
 def _search_one(
@@ -153,9 +239,9 @@ def _search_one(
     return scores
 
 
-def _scores_from(future: object) -> dict[tuple[str, bool], float]:
+def _scores_from(future: object, timeout: float | None = None) -> dict[tuple[str, bool], float]:
     try:
-        scores = future.result()  # type: ignore[attr-defined]
+        scores = future.result(timeout=timeout)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
@@ -189,11 +275,20 @@ def _state(
     snapshot: RandbatsSnapshot,
     implied_item: str,
     role: str | None = None,
+    salt: int = 0,
 ) -> object:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
     side_one = _party(
-        poke_engine, battle, getattr(battle, "team", {}), ours, snapshot, "", None, pad=False
+        poke_engine,
+        battle,
+        getattr(battle, "team", {}),
+        ours,
+        snapshot,
+        "",
+        None,
+        pad=False,
+        salt=salt,
     )
     side_two = _party(
         poke_engine,
@@ -204,6 +299,7 @@ def _state(
         implied_item,
         role,
         pad=True,
+        salt=salt,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
@@ -232,6 +328,7 @@ def _party(
     role: str | None,
     *,
     pad: bool,
+    salt: int,
 ) -> list[object]:
     """Alive Pokémon, active first.
 
@@ -278,7 +375,7 @@ def _party(
                 )
             )
     if pad:
-        _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, fainted)
+        _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, fainted, salt)
     return members[:6]
 
 
@@ -490,11 +587,12 @@ def _pad_unrevealed(
     members: list[object],
     revealed: set[str],
     fainted: int,
+    salt: int,
 ) -> None:
     need = 6 - fainted - len(members)
     if need <= 0:
         return
-    seed = str(getattr(battle, "battle_tag", "") or "battle")
+    seed = f"{getattr(battle, 'battle_tag', '') or 'battle'}:{salt}"
     pool = [
         normalize_name(species_set.species)
         for species_set in snapshot.sets

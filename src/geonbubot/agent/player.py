@@ -26,7 +26,8 @@ from geonbubot.belief.observe import (
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
-from geonbubot.engine.native import mcts_pick
+from geonbubot.engine.bridge import engine_available
+from geonbubot.engine.native import WorldPool, mcts_pick
 from geonbubot.engine.tactics import tactic_choice
 from geonbubot.models.features import (
     ActionOption,
@@ -57,6 +58,7 @@ class GeonbuPlayer(Player):
         self.net = net
         self.search_ms = search_ms
         self.pace_s = pace_s
+        self.worlds = WorldPool() if engine_available() and search_ms > 0 else None
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -93,7 +95,14 @@ class GeonbuPlayer(Player):
             return self.choose_random_move(battle)
         # MCTS on a state with computed stats. Tactics only if that returns
         # nothing, which is the drop-out path.
-        picked = mcts_pick(battle, self.snapshot, self.search_ms, memory.implied_item)
+        picked = mcts_pick(
+            battle,
+            self.snapshot,
+            self.search_ms,
+            memory.implied_item,
+            worlds=12,
+            pool=self.worlds,
+        )
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
