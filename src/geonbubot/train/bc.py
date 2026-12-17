@@ -35,6 +35,7 @@ def train_policy(
     lr: float = 1e-3,
     seed: int = 0,
     holdout_fraction: float = 0.1,
+    module: PolicyValueNet | None = None,
 ) -> tuple[PolicyValueNet, TrainStats]:
     """Fit the net. Returns the module and accuracies on train and holdout rows."""
     if not rows:
@@ -48,7 +49,8 @@ def train_policy(
     holdout = shuffled[:holdout_n]
     train = shuffled[holdout_n:] or shuffled
     torch.manual_seed(seed)
-    module = PolicyValueNet(state_dim=STATE_DIM, action_dim=ACTION_DIM)
+    if module is None:
+        module = PolicyValueNet(state_dim=STATE_DIM, action_dim=ACTION_DIM)
     optimizer = torch.optim.Adam(module.parameters(), lr=lr)
     for _ in range(epochs):
         _epoch(module, optimizer, train, rng)

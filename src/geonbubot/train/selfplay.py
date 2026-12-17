@@ -8,6 +8,7 @@ net. The server must be loopback.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import math
 import uuid
@@ -77,7 +78,8 @@ def run_selfplay(
                 )
             )
             continue
-        module, stats = train_policy(rows, epochs=2, seed=index)
+        start = copy.deepcopy(current.module) if current is not None else None
+        module, stats = train_policy(rows, epochs=2, seed=index, module=start)
         candidate = LoadedNet(
             module=module, state_dim=module.state_dim, action_dim=module.action_dim
         )
