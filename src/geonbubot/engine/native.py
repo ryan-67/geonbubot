@@ -363,9 +363,14 @@ def _side(
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
     volatiles = _volatiles(active)
+    locked = _locked_move(active, pokemon)
+    # Encore with no locked move panics the engine.
+    if "encore" in volatiles and locked is None:
+        volatiles.discard("encore")
     maxhp = int(getattr(pokemon[0], "maxhp", 0) or 0) if pokemon else 0
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
+        last_used_move=locked or "move:none",
         attack_boost=boosts[0],
         defense_boost=boosts[1],
         special_attack_boost=boosts[2],
@@ -748,6 +753,19 @@ def _volatiles(pokemon: object) -> set[str]:
     if getattr(pokemon, "must_recharge", False):
         names.add("mustrecharge")
     return names
+
+
+def _locked_move(active: object, party: list[object]) -> str | None:
+    """``move:N`` when the active's last move is still in slot N."""
+    last = getattr(active, "last_move", None)
+    if last is None or not party:
+        return None
+    ident = engine_move_id(getattr(last, "id", "") or "")
+    moves = list(getattr(party[0], "moves", []) or [])
+    for index, move in enumerate(moves):
+        if str(getattr(move, "id", "") or "") == ident:
+            return f"move:{index}"
+    return None
 
 
 def _pp(move: object) -> int:

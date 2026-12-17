@@ -90,6 +90,26 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     assert golem.item == "none"
 
 
+def test_encore_without_a_last_move_is_left_off() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.effects = {"encore": 2}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.last_used_move == "move:none"
+    poke_engine.mcts(state, 40, 0, 1)
+
+
+def test_encore_locks_the_last_move_slot() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.effects = {"encore": 2}
+    battle.active_pokemon.last_move = SimpleNamespace(id="flamethrower")
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.last_used_move == "move:0"
+
+
 def test_fainted_active_switches_to_the_healthy_bench() -> None:
     battle = _battle()
     picked = mcts_pick(battle, load_sets(), 150)
