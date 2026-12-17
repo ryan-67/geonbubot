@@ -156,15 +156,15 @@ bash scripts/build-engine.sh
 ## Results
 
 200 local games each on 2026-12-17, search budget 3000 ms, with switches
-in the search. An earlier 200-game run and a 20-game 0 ms sample are in
+and the opponent's likely item in the damage calc. Earlier runs are in
 [docs/results.md](docs/results.md). The model card is
 [docs/model-card.md](docs/model-card.md).
 
 | Opponent | Games | Wins | Win rate | 95% CI | Elo vs 1000 |
 | --- | ---: | ---: | ---: | --- | ---: |
-| random-legal | 200 | 171 | 0.855 | 0.800-0.897 | 1308 |
-| max-damage | 200 | 151 | 0.755 | 0.691-0.809 | 1196 |
-| simple-heuristics | 200 | 85 | 0.425 | 0.359-0.494 | 947 |
+| random-legal | 200 | 167 | 0.835 | 0.777-0.880 | 1282 |
+| max-damage | 200 | 162 | 0.810 | 0.750-0.858 | 1252 |
+| simple-heuristics | 200 | 92 | 0.460 | 0.392-0.529 | 972 |
 
 The design's local gates are not met. No public ladder games have been
 played. Foul Play was not run.

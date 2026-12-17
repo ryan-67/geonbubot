@@ -64,3 +64,19 @@ Versus the table above, the SimpleHeuristics intervals do not overlap
 (0.213-0.335, then 0.359-0.494). The random and max-damage intervals do
 overlap. The 95% and 85% local gates are still not met. A 40-game probe
 before this run was 18-22 against SimpleHeuristics and is not the result.
+
+## Likely opponent item in the damage calc, 200 games
+
+Date: 2026-12-17. Player code loaded at process start was `6ec77e8`.
+Same search as the section above, plus the opponent's revealed item or
+the heaviest item on the top remaining role. There were no ties.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 167 | 33 | 0 | 0.835 | 0.777-0.880 | 1282 |
+| max-damage | 200 | 162 | 38 | 0 | 0.810 | 0.750-0.858 | 1252 |
+| simple-heuristics | 200 | 92 | 108 | 0 | 0.460 | 0.392-0.529 | 972 |
+
+These intervals overlap the switch-aware run on every opponent. This
+table does not show a separated gain from the item. The local gates are
+still not met. This is the measurement of the player on main.

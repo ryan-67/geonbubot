@@ -44,8 +44,10 @@ because it is already built for gen6.
    `docs/results.md`. At `1525dc9` (active Pokémon only): 154-46,
    140-60, 54-146. At `430bd4e` (bench, hazards, boosts, status, and
    switches scored): 171-29, 151-49, 85-115. Wilson intervals against
-   SimpleHeuristics do not overlap. The 95% and 85% local gates were
-   not met either time.
+   SimpleHeuristics do not overlap. At `6ec77e8` (that search, plus the
+   opponent's likely item): 167-33, 162-38, 92-108. Those intervals
+   overlap the switch-aware run. The 95% and 85% local gates were not
+   met in any run.
 6. Only then a ladder account, one battle at a time, paced, no chat.
 
 ## What is still far from the ladder gate
