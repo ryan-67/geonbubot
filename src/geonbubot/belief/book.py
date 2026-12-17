@@ -22,6 +22,7 @@ class BattleBook:
     screen_turns: dict[str, int] = field(default_factory=dict)
     our_asleep: bool = False
     their_asleep: bool = False
+    synced_turn: int = -1
 
     def note_move(self, species: str, move: str) -> None:
         """Count one use of ``move`` by ``species``."""

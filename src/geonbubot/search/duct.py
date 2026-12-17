@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from geonbubot.belief.observe import SLEEP_MOVES, book_value
 from geonbubot.models.features import (
     ActionOption,
     PublicState,
@@ -39,6 +40,7 @@ def search(
     actions: Sequence[ActionOption],
     *,
     opponent_moves: Sequence[ActionOption] = (),
+    opponent_switches: Sequence[ActionOption] = (),
     our_types: tuple[str, ...] = (),
     net: LoadedNet | None = None,
     search_ms: int = 0,
@@ -50,10 +52,12 @@ def search(
     """
     if not actions:
         raise ValueError("search requires at least one action")
-    engine = _engine_choice(state, actions, opponent_moves, our_types, net, search_ms)
+    engine = _engine_choice(
+        state, actions, opponent_moves, opponent_switches, our_types, net, search_ms
+    )
     if engine is not None:
         return engine
-    scores = _one_ply(state, actions, opponent_moves, our_types)
+    scores = _apply_book(state, actions, _one_ply(state, actions, opponent_moves, our_types))
     source = "one-ply"
     if net is not None:
         scores, source = _blend_net(state, actions, our_types, scores, net)
@@ -123,10 +127,27 @@ def _blend_net(
     return blended, "net"
 
 
+def _apply_book(
+    state: PublicState,
+    actions: Sequence[ActionOption],
+    scores: list[float],
+) -> list[float]:
+    """Sleep clause and spent PP. Toxic clocks are added once, not per move."""
+    adjusted: list[float] = []
+    for action, score in zip(actions, scores, strict=True):
+        if state.opp_sleep_clause and action.kind == "move" and action.name in SLEEP_MOVES:
+            score -= 5.0
+        score -= 0.02 * action.pp_spent
+        adjusted.append(score)
+    bump = book_value(our_toxic=state.our_toxic, opp_toxic=state.opp_toxic)
+    return [score + bump for score in adjusted]
+
+
 def _engine_choice(
     state: PublicState,
     actions: Sequence[ActionOption],
     opponent_moves: Sequence[ActionOption],
+    opponent_switches: Sequence[ActionOption],
     our_types: tuple[str, ...],
     net: LoadedNet | None,
     search_ms: int,
@@ -142,8 +163,17 @@ def _engine_choice(
         from geonbubot.engine.multiplys import search_moves
     except ImportError:
         return None
-    found = search_moves(state, ranked, opponent_moves, search_ms, net, our_types, switches)
-    if found is None or found.depth < 2:
+    found = search_moves(
+        state,
+        ranked,
+        opponent_moves,
+        search_ms,
+        net,
+        our_types,
+        switches,
+        opponent_switches,
+    )
+    if found is None or found.depth < 1:
         return None
     floor = min(found.scores) - 0.05
     scores = []
@@ -159,6 +189,7 @@ def _engine_choice(
             scores[index] = by_switch[action.name]
     if net is not None:
         scores, _source = _blend_net(state, actions, our_types, scores, net, scale=0.25)
+    scores = _apply_book(state, actions, scores)
     best = max(range(len(scores)), key=lambda index: (scores[index], -index))
     return SearchChoice(
         index=best,

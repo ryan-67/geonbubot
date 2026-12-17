@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from geonbubot.belief.observe import book_value
 from geonbubot.engine.bridge import engine_available
 from geonbubot.models.features import (
     ActionOption,
@@ -50,6 +51,7 @@ def search_moves(
     net: LoadedNet | None,
     our_types: tuple[str, ...],
     switches: Sequence[ActionOption] = (),
+    opponent_switches: Sequence[ActionOption] = (),
 ) -> MultiPlyResult | None:
     """Search deeper than one ply. None when the engine cannot run."""
     if not engine_available() or search_ms <= 0 or not moves:
@@ -57,12 +59,21 @@ def search_moves(
     import poke_engine
 
     our_ids = [move.name for move in moves if move.kind == "move"][:4]
-    opp_ids = [move.name for move in opponent_moves if move.kind == "move"][:4] or ["tackle"]
+    opp_moves = [move.name for move in opponent_moves if move.kind == "move"][:4] or ["tackle"]
+    opp_switch_ids = [_species_id(action.name) for action in opponent_switches[:2]]
+    opp_ids = opp_moves + [name for name in opp_switch_ids if name not in opp_moves]
     if not our_ids:
         return None
     try:
         engine_state = _engine_state(
-            poke_engine, state, our_ids, opp_ids, our_types, moves, switches
+            poke_engine,
+            state,
+            our_ids,
+            opp_moves,
+            our_types,
+            moves,
+            switches,
+            opponent_switches[:2],
         )
     except (TypeError, ValueError, RuntimeError, AttributeError):
         return None
@@ -87,7 +98,7 @@ def search_moves(
                 deadline,
                 net,
                 state,
-                _opp_weights(state.opp_species, opp_ids),
+                _action_weights(state.opp_species, opp_ids),
                 switches,
             )
         except _Budget:
@@ -265,10 +276,18 @@ def _turn_value(
 
 
 def _opp_weights(species: str, opp_ids: list[str]) -> list[float]:
+    return _action_weights(species, opp_ids)
+
+
+def _action_weights(species: str, actions: list[str]) -> list[float]:
+    """Move counts from the replay table. A missing switch gets a share of the mean."""
     model = _cached_model()
     if model is None:
-        return [1.0] * len(opp_ids)
-    return [float(model.weight(species, move)) for move in opp_ids]  # type: ignore[attr-defined]
+        return [1.0] * len(actions)
+    raw = [float(model.weight(species, action)) for action in actions]  # type: ignore[attr-defined]
+    known = [weight for weight in raw if weight > 0.25]
+    floor = (sum(known) / len(known) * 0.3) if known else 1.0
+    return [weight if weight > 0.25 else floor for weight in raw]
 
 
 _MODEL: object | None = None
@@ -298,7 +317,9 @@ def _cached_model() -> object | None:
 
 
 def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> float:
-    heuristic = _hp_delta(engine_state)
+    heuristic = _hp_delta(engine_state) + book_value(
+        our_toxic=public.our_toxic, opp_toxic=public.opp_toxic
+    )
     if net is None:
         return heuristic
     try:
@@ -327,6 +348,11 @@ def _leaf(engine_state: object, net: LoadedNet | None, public: PublicState) -> f
             opp_speed=float(getattr(them, "speed", 0) or 0),
             belief_top=public.belief_top,
             roles_alive=public.roles_alive,
+            opp_item=public.opp_item,
+            weather_turns=public.weather_turns,
+            our_toxic=public.our_toxic,
+            opp_toxic=public.opp_toxic,
+            opp_sleep_clause=public.opp_sleep_clause,
         )
         dummy = move_option("tackle", ())
         _scores, win_p = score_actions(net, state_vector(leaf_state), [action_vector(dummy)])
@@ -384,6 +410,7 @@ def _engine_state(
     our_types: tuple[str, ...],
     moves: Sequence[ActionOption],
     switches: Sequence[ActionOption] = (),
+    opponent_switches: Sequence[ActionOption] = (),
 ) -> object:
     defender = moves[0].defender_types if moves else ()
     ours = [
@@ -420,10 +447,38 @@ def _engine_state(
             item=state.opp_item or "leftovers",
         )
     ]
-    return poke_engine.State(  # type: ignore[attr-defined]
+    for action in opponent_switches[:2]:
+        theirs.append(
+            _pokemon(
+                poke_engine,
+                action.name,
+                action.switch_types,
+                list(action.switch_moves) or ["tackle"],
+                hp_ratio=action.switch_hp or 1.0,
+                speed=action.switch_speed,
+            )
+        )
+    engine_state = poke_engine.State(  # type: ignore[attr-defined]
         side_one=_side(poke_engine, ours, state.our_boosts, state.our_rocks, state.our_spikes),
         side_two=_side(poke_engine, theirs, state.opp_boosts, state.opp_rocks, state.opp_spikes),
     )
+    weather = _weather_id(state.weather)
+    if weather:
+        engine_state.weather = weather
+    return engine_state
+
+
+def _weather_id(weather: str) -> str:
+    key = "".join(char for char in weather.casefold() if char.isalnum())
+    return {
+        "sun": "SUN",
+        "sunnyday": "SUN",
+        "rain": "RAIN",
+        "raindance": "RAIN",
+        "sand": "SAND",
+        "sandstorm": "SAND",
+        "hail": "HAIL",
+    }.get(key, "")
 
 
 def _side(

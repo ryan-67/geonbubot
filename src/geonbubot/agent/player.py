@@ -14,6 +14,16 @@ from poke_env.battle import AbstractBattle
 from poke_env.player import BattleOrder, Player
 
 from geonbubot.agent.baselines import select_max_damage_move
+from geonbubot.belief.observe import (
+    BattleMemory,
+    HpMark,
+    last_move_by,
+    mover_order,
+    narrow_items,
+    observed_fraction,
+    scarf_from_order,
+    sync_book,
+)
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.models.features import (
@@ -49,6 +59,7 @@ class GeonbuPlayer(Player):
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
         self._last_order: BattleOrder | None = None
+        self._memories: dict[str, BattleMemory] = {}
 
     async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         # Search runs off the event loop. A second request for the same
@@ -73,22 +84,29 @@ class GeonbuPlayer(Player):
             return order
 
     def _choose(self, battle: AbstractBattle) -> BattleOrder:
-        actions = _actions(battle)
+        memory = self._memory_for(battle)
+        _observe(battle, memory, self.snapshot)
+        actions = _actions(battle, memory)
         if not actions:
             return self.choose_random_move(battle)
-        state = _public_state(battle, self.snapshot)
-        threats = _threats(battle, self.snapshot)
+        state = _public_state(battle, self.snapshot, memory)
+        threats = _threats(battle, self.snapshot, memory.implied_item)
         our_types = _type_names(getattr(battle, "active_pokemon", None))
         choice = search(
             state,
             actions,
             opponent_moves=threats,
+            opponent_switches=_opponent_switches(battle, self.snapshot),
             our_types=our_types,
             net=self.net,
             search_ms=self.search_ms,
         )
         self.traces.append((state, tuple(actions), choice.index, choice.scores))
         return _order_for(self, battle, actions[choice.index])
+
+    def _memory_for(self, battle: AbstractBattle) -> BattleMemory:
+        tag = str(getattr(battle, "battle_tag", "") or id(battle))
+        return self._memories.setdefault(tag, BattleMemory())
 
     def _fallback(self, battle: AbstractBattle) -> BattleOrder:
         moves = list(battle.available_moves)
@@ -127,13 +145,131 @@ def _order_for(player: GeonbuPlayer, battle: AbstractBattle, action: ActionOptio
     return player._fallback(battle)
 
 
-def _actions(battle: AbstractBattle) -> list[ActionOption]:
+def _observe(battle: AbstractBattle, memory: BattleMemory, snapshot: RandbatsSnapshot) -> None:
+    """Update the book and the item belief from what this request reveals."""
+    ours = getattr(battle, "active_pokemon", None)
+    theirs = getattr(battle, "opponent_active_pokemon", None)
+    our_species = normalize_name(getattr(ours, "species", "") or "")
+    opp_species = normalize_name(getattr(theirs, "species", "") or "")
+    turn = int(getattr(battle, "turn", 1) or 1)
+    weather_name, weather_turns = _weather_clock(battle)
+    sync_book(
+        memory.book,
+        turn=turn,
+        weather=weather_name,
+        weather_turns=weather_turns,
+        our_species=our_species,
+        opp_species=opp_species,
+        our_asleep=_side_asleep(getattr(battle, "team", {})),
+        their_asleep=_side_asleep(getattr(battle, "opponent_team", {})),
+        our_toxic=_toxic_counter(ours),
+        opp_toxic=_toxic_counter(theirs),
+        pp_spent=_pp_table(battle),
+    )
+    _note_damage(battle, memory, snapshot, our_species, opp_species)
+    _note_speed(battle, memory, ours, theirs)
+    memory.opp_species = opp_species
+    memory.mark = HpMark(
+        species=our_species,
+        hp=_hp_points(ours),
+        max_hp=_max_hp(ours),
+    )
+
+
+def _note_damage(
+    battle: AbstractBattle,
+    memory: BattleMemory,
+    snapshot: RandbatsSnapshot,
+    our_species: str,
+    opp_species: str,
+) -> None:
+    mark = memory.mark
+    if mark is None or mark.species != our_species or memory.opp_species != opp_species:
+        return
+    fraction = observed_fraction(mark, _hp_points(getattr(battle, "active_pokemon", None)))
+    if fraction is None:
+        return
+    our_side = str(getattr(battle, "player_role", "") or "")
+    opp_side = "p2" if our_side == "p1" else "p1" if our_side == "p2" else ""
+    move = last_move_by(_replay_log(battle), opp_side) if opp_side else ""
+    if not move:
+        return
+    theirs = getattr(battle, "opponent_active_pokemon", None)
+    ours = getattr(battle, "active_pokemon", None)
+    items = _candidate_items(opp_species, snapshot, memory.implied_item)
+    kept = narrow_items(
+        move=move,
+        attacker=opp_species,
+        defender=our_species,
+        attacker_types=_type_pair(theirs),
+        defender_types=_type_pair(ours),
+        observed=fraction,
+        items=items,
+    )
+    if len(kept) == 1:
+        memory.implied_item = kept[0]
+
+
+def _note_speed(
+    battle: AbstractBattle,
+    memory: BattleMemory,
+    ours: object,
+    theirs: object,
+) -> None:
+    order = mover_order(_replay_log(battle))
+    our_side = str(getattr(battle, "player_role", "") or "")
+    if len(order) < 2 or not our_side:
+        return
+    if scarf_from_order(
+        our_speed=_speed(ours),
+        opp_speed=_speed(theirs),
+        opponent_moved_first=order[0] != our_side,
+        our_paralyzed=_status(ours) in {"par", "paralyze"},
+    ):
+        memory.implied_item = "choicescarf"
+
+
+def _replay_log(battle: AbstractBattle) -> str:
+    builder = getattr(battle, "_build_replay_log", None)
+    if not callable(builder):
+        return ""
+    try:
+        text = builder()
+    except Exception:
+        return ""
+    return text if isinstance(text, str) else ""
+
+
+def _candidate_items(species: str, snapshot: RandbatsSnapshot, implied: str) -> tuple[str, ...]:
+    found: list[str] = []
+    for species_stats in snapshot.stats:
+        if normalize_name(species_stats.species) != normalize_name(species):
+            continue
+        for role_stats in species_stats.roles:
+            for option in role_stats.items:
+                name = normalize_name(option.name)
+                if name and name not in found:
+                    found.append(name)
+    if implied and implied not in found:
+        found.append(implied)
+    return tuple(found[:8])
+
+
+def _actions(battle: AbstractBattle, memory: BattleMemory | None = None) -> list[ActionOption]:
     defender = _type_names(getattr(battle, "opponent_active_pokemon", None))
     our_types = {name.upper() for name in _type_names(getattr(battle, "active_pokemon", None))}
     options: list[ActionOption] = []
     for move in battle.available_moves:
         base = move_option(move.id, defender)
         stab = bool(base.move_type) and base.move_type.upper() in our_types
+        spent = 0
+        if memory is not None:
+            spent = memory.book.pp_spent(
+                normalize_name(
+                    getattr(getattr(battle, "active_pokemon", None), "species", "") or ""
+                ),
+                base.name,
+            )
         options.append(
             ActionOption(
                 kind="move",
@@ -143,6 +279,7 @@ def _actions(battle: AbstractBattle) -> list[ActionOption]:
                 stab=stab,
                 switch_hp=0.0,
                 defender_types=defender,
+                pp_spent=spent,
             )
         )
     for pokemon in battle.available_switches:
@@ -165,10 +302,17 @@ def _actions(battle: AbstractBattle) -> list[ActionOption]:
     return options
 
 
-def _public_state(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> PublicState:
+def _public_state(
+    battle: AbstractBattle,
+    snapshot: RandbatsSnapshot,
+    memory: BattleMemory | None = None,
+) -> PublicState:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
-    belief_top, roles_alive = _belief(theirs, snapshot)
+    belief_top, roles_alive = _belief(theirs, snapshot, memory.implied_item if memory else "")
+    book = memory.book if memory is not None else None
+    our_species = normalize_name(getattr(ours, "species", "") or "")
+    opp_species = normalize_name(getattr(theirs, "species", "") or "")
     return PublicState(
         our_hp=_hp(ours),
         opp_hp=_hp(theirs),
@@ -184,21 +328,27 @@ def _public_state(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> PublicS
         our_spikes=_spikes(getattr(battle, "side_conditions", None)),
         opp_spikes=_spikes(getattr(battle, "opponent_side_conditions", None)),
         weather=str(getattr(battle, "weather", "") or ""),
-        our_species=normalize_name(getattr(ours, "species", "") or ""),
-        opp_species=normalize_name(getattr(theirs, "species", "") or ""),
+        our_species=our_species,
+        opp_species=opp_species,
         our_speed=_speed(ours),
         opp_speed=_speed(theirs),
         belief_top=belief_top,
         roles_alive=roles_alive,
-        opp_item=_likely_item(theirs, snapshot),
+        opp_item=_likely_item(theirs, snapshot, memory.implied_item if memory else ""),
+        weather_turns=book.weather_turns if book is not None else 0,
+        our_toxic=book.toxic_turns.get(our_species, 0) if book is not None else 0,
+        opp_toxic=book.toxic_turns.get(opp_species, 0) if book is not None else 0,
+        opp_sleep_clause=book.their_asleep if book is not None else False,
     )
 
 
-def _likely_item(pokemon: object, snapshot: RandbatsSnapshot) -> str:
-    """Revealed item, otherwise the heaviest item on the top remaining role."""
+def _likely_item(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "") -> str:
+    """Revealed item, a narrowed item, or the heaviest item on the top role."""
     revealed = getattr(pokemon, "item", None)
     if revealed not in (None, "", "unknown_item"):
         return normalize_name(str(getattr(revealed, "name", revealed)))
+    if implied:
+        return implied
     species = str(getattr(pokemon, "species", "") or "")
     if not species:
         return ""
@@ -218,24 +368,29 @@ def _likely_item(pokemon: object, snapshot: RandbatsSnapshot) -> str:
     return ""
 
 
-def _belief(pokemon: object, snapshot: RandbatsSnapshot) -> tuple[float, float]:
+def _belief(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "") -> tuple[float, float]:
     species = str(getattr(pokemon, "species", "") or "")
     if not species:
         return 1.0, 1.0
     revealed = frozenset(normalize_name(move) for move in getattr(pokemon, "moves", {}))
-    posterior = update_posterior(species, Evidence(moves=revealed), snapshot)
+    evidence = Evidence(moves=revealed, implied_item=implied or None)
+    posterior = update_posterior(species, evidence, snapshot)
     alive = [role for role in posterior.roles if role.posterior > 0]
     top = max((role.posterior for role in alive), default=1.0)
     return top, float(len(alive) or 1)
 
 
-def _threats(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> list[ActionOption]:
+def _threats(
+    battle: AbstractBattle,
+    snapshot: RandbatsSnapshot,
+    implied: str = "",
+) -> list[ActionOption]:
     active = getattr(battle, "opponent_active_pokemon", None)
     species = str(getattr(active, "species", "") or "")
     if not species:
         return []
     revealed = [normalize_name(move) for move in getattr(active, "moves", {})]
-    evidence = Evidence(moves=frozenset(revealed))
+    evidence = Evidence(moves=frozenset(revealed), implied_item=implied or None)
     posterior = update_posterior(species, evidence, snapshot)
     worlds = sample_worlds((posterior,), n=1, rng=None)
     role = worlds[0].role_for(posterior.species)
@@ -249,6 +404,142 @@ def _threats(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> list[ActionO
                 continue
             threats.extend(move_option(option.name, defender) for option in role_stats.moves[:4])
     return threats
+
+
+def _opponent_switches(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> list[ActionOption]:
+    """Up to two revealed, unfainted bench Pokémon the opponent can send in."""
+    active = normalize_name(
+        getattr(getattr(battle, "opponent_active_pokemon", None), "species", "") or ""
+    )
+    team = getattr(battle, "opponent_team", {}) or {}
+    if not isinstance(team, dict):
+        return []
+    options: list[ActionOption] = []
+    for pokemon in team.values():
+        if getattr(pokemon, "fainted", False):
+            continue
+        name = normalize_name(getattr(pokemon, "species", "") or "")
+        if not name or name == active:
+            continue
+        known = tuple(
+            normalize_name(getattr(move, "id", move))
+            for move in getattr(pokemon, "moves", {}) or {}
+        )
+        moves = known[:4] or _role_moves(snapshot, name)
+        options.append(
+            ActionOption(
+                kind="switch",
+                name=name,
+                base_power=0.0,
+                move_type="",
+                stab=False,
+                switch_hp=_hp(pokemon),
+                switch_types=_type_names(pokemon),
+                switch_moves=moves,
+                switch_speed=_speed(pokemon),
+            )
+        )
+    options.sort(key=lambda action: action.switch_hp, reverse=True)
+    return options[:2]
+
+
+def _role_moves(snapshot: RandbatsSnapshot, species: str) -> tuple[str, ...]:
+    for species_stats in snapshot.stats:
+        if normalize_name(species_stats.species) != species:
+            continue
+        if not species_stats.roles:
+            return ("tackle",)
+        role = max(species_stats.roles, key=lambda item: item.weight)
+        names = tuple(normalize_name(option.name) for option in role.moves[:4])
+        return names or ("tackle",)
+    return ("tackle",)
+
+
+def _weather_clock(battle: AbstractBattle) -> tuple[str, int]:
+    raw = getattr(battle, "weather", None)
+    if not raw:
+        return "", 0
+    if isinstance(raw, dict) and raw:
+        weather = next(iter(raw))
+        started = int(raw[weather] or 0)
+        turn = int(getattr(battle, "turn", 1) or 1)
+        name = str(getattr(weather, "name", weather))
+        return name, max(1, turn - started + 1)
+    return str(getattr(raw, "name", raw)), 1
+
+
+def _side_asleep(team: object) -> bool:
+    if not isinstance(team, dict):
+        return False
+    return any(_status(pokemon) in {"slp", "sleep"} for pokemon in team.values())
+
+
+def _toxic_counter(pokemon: object) -> int:
+    if _status(pokemon) not in {"tox", "toxic"}:
+        return 0
+    counter = getattr(pokemon, "status_counter", None)
+    if counter is None:
+        counter = getattr(pokemon, "_status_counter", 0)
+    try:
+        return max(1, int(counter or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _pp_table(battle: AbstractBattle) -> dict[str, dict[str, int]]:
+    table: dict[str, dict[str, int]] = {}
+    for team in (getattr(battle, "team", {}), getattr(battle, "opponent_team", {})):
+        if not isinstance(team, dict):
+            continue
+        for pokemon in team.values():
+            species = normalize_name(getattr(pokemon, "species", "") or "")
+            if not species:
+                continue
+            moves = getattr(pokemon, "moves", {}) or {}
+            for move in moves.values() if isinstance(moves, dict) else moves:
+                spent = _pp_spent(move)
+                if spent <= 0:
+                    continue
+                table.setdefault(species, {})[normalize_name(getattr(move, "id", ""))] = spent
+    return table
+
+
+def _pp_spent(move: object) -> int:
+    current = getattr(move, "current_pp", None)
+    maximum = getattr(move, "max_pp", None)
+    if current is None or maximum is None:
+        return 0
+    try:
+        return max(0, int(maximum) - int(current))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _hp_points(pokemon: object) -> int:
+    value = getattr(pokemon, "current_hp", None)
+    if value is None:
+        return 0
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _max_hp(pokemon: object) -> int:
+    value = getattr(pokemon, "max_hp", None)
+    try:
+        return max(1, int(value or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _type_pair(pokemon: object) -> tuple[str, str]:
+    names = [name.casefold() for name in _type_names(pokemon)]
+    if not names:
+        return ("normal", "typeless")
+    if len(names) == 1:
+        return (names[0], "typeless")
+    return (names[0], names[1])
 
 
 def _type_names(pokemon: object) -> tuple[str, ...]:

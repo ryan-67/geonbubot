@@ -53,6 +53,10 @@ class PublicState:
     belief_top: float = 1.0
     roles_alive: float = 1.0
     opp_item: str = ""
+    weather_turns: int = 0
+    our_toxic: int = 0
+    opp_toxic: int = 0
+    opp_sleep_clause: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,7 @@ class ActionOption:
     switch_types: tuple[str, ...] = ()
     switch_moves: tuple[str, ...] = ()
     switch_speed: float = 0.0
+    pp_spent: int = 0
 
 
 def blank_state() -> PublicState:

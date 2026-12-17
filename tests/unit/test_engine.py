@@ -73,6 +73,45 @@ def test_search_switches_into_an_immunity() -> None:
     assert choice.index == 1
 
 
+def test_opponent_switch_into_a_flying_type_lowers_earthquake() -> None:
+    from dataclasses import replace
+
+    state = replace(
+        blank_state(),
+        our_species="golem",
+        opp_species="snorlax",
+        our_speed=120,
+        opp_speed=40,
+    )
+    earthquake = move_option("earthquake", ("normal",))
+    flying = ActionOption(
+        kind="switch",
+        name="charizard",
+        base_power=0.0,
+        move_type="",
+        stab=False,
+        switch_hp=1.0,
+        switch_types=("fire", "flying"),
+        switch_moves=("flamethrower", "roost"),
+        switch_speed=200.0,
+    )
+    threat = (move_option("bodyslam", ("rock", "ground")),)
+
+    def score(switches: tuple[ActionOption, ...]) -> float:
+        choice = search(
+            state,
+            [earthquake],
+            opponent_moves=threat,
+            opponent_switches=switches,
+            our_types=("rock", "ground"),
+            search_ms=900,
+        )
+        assert choice.source.startswith("engine-depth-")
+        return choice.scores[0]
+
+    assert score((flying,)) < score(())
+
+
 def test_choice_band_makes_staying_in_worse() -> None:
     from dataclasses import replace
 
