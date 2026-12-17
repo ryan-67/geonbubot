@@ -8,7 +8,7 @@ import pytest
 
 from geonbubot.data.sets import load_sets
 from geonbubot.engine.bridge import engine_available
-from geonbubot.engine.native import best_average, mcts_pick, split_choice
+from geonbubot.engine.native import _state, best_average, mcts_pick, split_choice
 
 pytestmark = pytest.mark.skipif(not engine_available(), reason="gen6 poke-engine is not installed")
 
@@ -68,6 +68,26 @@ def test_best_average_prefers_the_mean_not_the_raw_total() -> None:
     low_visits = SimpleNamespace(move_choice="a", total_score=100.0, visits=10)
     high_mean = SimpleNamespace(move_choice="b", total_score=50.0, visits=4)
     assert best_average([low_visits, high_mean]) is high_mean
+
+
+def test_one_revealed_opponent_is_a_full_team() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.opponent_active_pokemon.item = "unknown_item"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    alive = [mon for mon in state.side_two.pokemon if mon.hp > 0]
+    assert len(alive) == 6
+    ids = [mon.id for mon in alive]
+    assert "golem" in ids
+    assert len(set(ids)) == 6
+    golem = next(mon for mon in alive if mon.id == "golem")
+    assert golem.item not in ("", "none", "unknownitem")
+
+    battle.opponent_active_pokemon.item = None
+    knocked = _state(poke_engine, battle, load_sets(), "", None)
+    golem = next(mon for mon in knocked.side_two.pokemon if mon.id == "golem")
+    assert golem.item == "none"
 
 
 def test_fainted_active_switches_to_the_healthy_bench() -> None:

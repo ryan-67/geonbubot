@@ -8,6 +8,7 @@ averages.
 
 from __future__ import annotations
 
+import random
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -99,7 +100,11 @@ def mcts_pick(
     import poke_engine
 
     roles = _role_weights(battle, snapshot, worlds)
-    each = max(200, min(400, search_ms // max(len(roles), 1)))
+    # A short search (the unit probe) stays one world. The wheel holds the GIL,
+    # so the pool below runs worlds one after another.
+    if search_ms < 1000:
+        roles = roles[:1]
+    each = max(150, min(320, search_ms // max(len(roles), 1)))
     jobs: list[tuple[object, float]] = []
     for role, weight in roles:
         try:
@@ -172,7 +177,9 @@ def _state(
 ) -> object:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
-    side_one = _party(poke_engine, battle, getattr(battle, "team", {}), ours, snapshot, "", None)
+    side_one = _party(
+        poke_engine, battle, getattr(battle, "team", {}), ours, snapshot, "", None, pad=False
+    )
     side_two = _party(
         poke_engine,
         battle,
@@ -181,15 +188,21 @@ def _state(
         snapshot,
         implied_item,
         role,
+        pad=True,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
+    trick, trick_turns = _trick_room(getattr(battle, "fields", None))
+    weather, weather_turns = _weather(getattr(battle, "weather", ""))
     state = poke_engine.State(  # type: ignore[attr-defined]
         side_one=_side(poke_engine, side_one, ours, getattr(battle, "side_conditions", None)),
         side_two=_side(
             poke_engine, side_two, theirs, getattr(battle, "opponent_side_conditions", None)
         ),
-        weather=_weather(getattr(battle, "weather", "")),
+        weather=weather,
+        weather_turns_remaining=weather_turns,
+        trick_room=trick,
+        trick_room_turns_remaining=trick_turns,
     )
     return state
 
@@ -202,17 +215,55 @@ def _party(
     snapshot: RandbatsSnapshot,
     implied_item: str,
     role: str | None,
+    *,
+    pad: bool,
 ) -> list[object]:
+    """Alive Pokémon, active first.
+
+    Missing opponent slots are fainted inside poke-engine, and a fainted
+    slot is not a Pokémon. Knocking out the one revealed mon would then
+    win the search. Unrevealed slots are filled to six alive.
+    """
     members: list[object] = []
+    revealed: set[str] = set()
+    legal = _legal_moves(battle) if not pad else None
     if active is not None:
+        revealed.add(_species(getattr(active, "species", "")))
         members.append(
-            _pokemon(poke_engine, active, snapshot, implied_item, role, allow_fainted=True)
+            _pokemon(
+                poke_engine,
+                active,
+                snapshot,
+                implied_item,
+                role,
+                allow_fainted=True,
+                fill=pad,
+                legal=legal,
+            )
         )
+    fainted = 0
     if isinstance(team, dict):
         for pokemon in team.values():
-            if pokemon is active or getattr(pokemon, "fainted", False):
+            revealed.add(_species(getattr(pokemon, "species", "")))
+            if getattr(pokemon, "fainted", False):
+                fainted += 1
                 continue
-            members.append(_pokemon(poke_engine, pokemon, snapshot, "", None, allow_fainted=False))
+            if pokemon is active:
+                continue
+            members.append(
+                _pokemon(
+                    poke_engine,
+                    pokemon,
+                    snapshot,
+                    "",
+                    _heaviest_role(snapshot, _species(getattr(pokemon, "species", ""))),
+                    allow_fainted=False,
+                    fill=pad,
+                    legal=None,
+                )
+            )
+    if pad:
+        _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, fainted)
     return members[:6]
 
 
@@ -224,10 +275,12 @@ def _pokemon(
     role: str | None,
     *,
     allow_fainted: bool,
+    fill: bool,
+    legal: set[str] | None,
 ) -> object:
     species = _species(getattr(pokemon, "species", "") or "pikachu")
-    moves = _moves(pokemon, snapshot, species)
-    numbers = _numbers(pokemon, snapshot, species, role, moves)
+    moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
+    numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
         fraction = 0.0
@@ -254,7 +307,11 @@ def _pokemon(
         special_defense=numbers.spd,
         speed=numbers.spe,
         status=_status(pokemon),
-        moves=[poke_engine.Move(id=move, pp=16) for move in moves],  # type: ignore[attr-defined]
+        mega_evolved="mega" in species,
+        moves=[
+            poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
+            for move, pp in moves
+        ],
     )
 
 
@@ -305,6 +362,8 @@ def _side(
 ) -> object:
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
+    volatiles = _volatiles(active)
+    maxhp = int(getattr(pokemon[0], "maxhp", 0) or 0) if pokemon else 0
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
         attack_boost=boosts[0],
@@ -312,6 +371,8 @@ def _side(
         special_attack_boost=boosts[2],
         special_defense_boost=boosts[3],
         speed_boost=boosts[4],
+        volatile_statuses=volatiles,
+        substitute_health=maxhp // 4 if "substitute" in volatiles else 0,
         side_conditions=poke_engine.SideConditions(  # type: ignore[attr-defined]
             stealth_rock=rocks,
             spikes=spikes,
@@ -331,41 +392,200 @@ def _move_values(pokemon: object) -> list[object]:
     return list(raw)
 
 
-def _moves(pokemon: object, snapshot: RandbatsSnapshot, species: str) -> list[str]:
-    found: list[str] = []
+def _moves(
+    pokemon: object,
+    snapshot: RandbatsSnapshot,
+    species: str,
+    role: str | None,
+    *,
+    fill: bool,
+    legal: set[str] | None,
+) -> list[tuple[str, int]]:
+    found: list[tuple[str, int]] = []
+    seen: set[str] = set()
     for move in _move_values(pokemon):
         if _spent(move):
             continue
         ident = engine_move_id(getattr(move, "id", "") or "")
-        if ident and ident not in found:
-            found.append(ident)
+        if not ident or ident in seen:
+            continue
+        if legal is not None and ident not in legal:
+            continue
+        seen.add(ident)
+        found.append((ident, _pp(move)))
         if len(found) == 4:
             return found
-    for extra in _role_moves(snapshot, species):
-        if extra not in found:
-            found.append(extra)
-        if len(found) == 4:
-            break
-    return found or ["tackle"]
+    if legal is not None and not found:
+        return [(move, 16) for move in list(legal)[:4]] or [("struggle", 1)]
+    if fill:
+        for extra in _role_move_names(snapshot, species, role):
+            if extra in seen:
+                continue
+            seen.add(extra)
+            found.append((extra, 16))
+            if len(found) == 4:
+                break
+    return found or [("tackle", 16)]
 
 
-def _role_moves(snapshot: RandbatsSnapshot, species: str) -> list[str]:
+def _role_move_names(snapshot: RandbatsSnapshot, species: str, role: str | None) -> list[str]:
     for species_stats in snapshot.stats:
         if normalize_name(species_stats.species) != species or not species_stats.roles:
             continue
-        role = max(species_stats.roles, key=lambda item: item.weight)
-        names = [engine_move_id(option.name) for option in role.moves[:4]]
-        names = [name for name in names if name]
+        chosen = None
+        for item in species_stats.roles:
+            if role is not None and item.role == role:
+                chosen = item
+                break
+        if chosen is None:
+            chosen = max(species_stats.roles, key=lambda item: item.weight)
+        ordered = sorted(chosen.moves, key=lambda option: option.weight, reverse=True)
+        names = [engine_move_id(option.name) for option in ordered if option.name]
         return names or ["tackle"]
     return ["tackle"]
 
 
+def _heaviest_role(snapshot: RandbatsSnapshot, species: str) -> str | None:
+    for species_stats in snapshot.stats:
+        if normalize_name(species_stats.species) != species or not species_stats.roles:
+            continue
+        return max(species_stats.roles, key=lambda item: item.weight).role
+    return None
+
+
+def _legal_moves(battle: object) -> set[str] | None:
+    """Moves Showdown currently offers. Empty means a forced switch."""
+    raw = getattr(battle, "available_moves", None)
+    if not raw:
+        return None
+    names = {engine_move_id(getattr(move, "id", "") or "") for move in raw}
+    names.discard("")
+    return names or None
+
+
+def _pad_unrevealed(
+    poke_engine: object,
+    snapshot: RandbatsSnapshot,
+    battle: object,
+    members: list[object],
+    revealed: set[str],
+    fainted: int,
+) -> None:
+    need = 6 - fainted - len(members)
+    if need <= 0:
+        return
+    seed = str(getattr(battle, "battle_tag", "") or "battle")
+    pool = [
+        normalize_name(species_set.species)
+        for species_set in snapshot.sets
+        if normalize_name(species_set.species) not in revealed
+    ]
+    random.Random(seed).shuffle(pool)
+    for species in pool:
+        if need <= 0:
+            return
+        built = _from_species(poke_engine, snapshot, species)
+        if built is None:
+            continue
+        members.append(built)
+        need -= 1
+
+
+def _from_species(poke_engine: object, snapshot: RandbatsSnapshot, species: str) -> object | None:
+    bases = _pokedex_bases(species)
+    if bases is None:
+        return None
+    role = _heaviest_role(snapshot, species)
+    moves = [(name, 16) for name in _role_move_names(snapshot, species, role)[:4]] or [
+        ("tackle", 16)
+    ]
+    level, evs, ivs = role_spreads(snapshot, species, role, tuple(name for name, _pp in moves))
+    evs, ivs = finalize_attack(evs, ivs, tuple(name for name, _pp in moves))
+    computed = compute_stats(bases, level=level, evs=evs, ivs=ivs)
+    types = _pokedex_types(species)
+    try:
+        built: object = poke_engine.Pokemon(  # type: ignore[attr-defined]
+            id=species,
+            level=level,
+            types=types,
+            base_types=types,
+            hp=computed.hp,
+            maxhp=max(1, computed.hp),
+            ability=_ability(None, snapshot, species, role),
+            item=_item(None, "", snapshot, species, role),
+            nature="serious",
+            attack=computed.atk,
+            defense=computed.defn,
+            special_attack=computed.spa,
+            special_defense=computed.spd,
+            speed=computed.spe,
+            status="NONE",
+            moves=[
+                poke_engine.Move(id=name, pp=pp)  # type: ignore[attr-defined]
+                for name, pp in moves
+            ],
+        )
+    except (TypeError, ValueError, RuntimeError, AttributeError):
+        return None
+    return built
+
+
+_POKEDEX: dict[str, object] | None = None
+
+
+def _pokedex() -> dict[str, object]:
+    global _POKEDEX
+    if _POKEDEX is None:
+        from poke_env.data import GenData
+
+        _POKEDEX = GenData.from_gen(6).pokedex
+    return _POKEDEX
+
+
+def _pokedex_bases(species: str) -> dict[str, int] | None:
+    entry = _pokedex().get(species)
+    if not isinstance(entry, Mapping):
+        return None
+    raw = entry.get("baseStats")
+    if not isinstance(raw, Mapping):
+        return None
+    keys = ("hp", "atk", "def", "spa", "spd", "spe")
+    if any(key not in raw for key in keys):
+        return None
+    bases: dict[str, int] = {}
+    for key in keys:
+        value = raw[key]
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        bases[key] = value
+    return bases
+
+
+def _pokedex_types(species: str) -> tuple[str, str]:
+    entry = _pokedex().get(species)
+    raw = entry.get("types") if isinstance(entry, Mapping) else None
+    names = [str(item).casefold() for item in raw] if isinstance(raw, list) else []
+    if not names:
+        return ("normal", "typeless")
+    if len(names) == 1:
+        return (names[0], "typeless")
+    return (names[0], names[1])
+
+
 def _item(
-    pokemon: object, implied: str, snapshot: RandbatsSnapshot, species: str, role: str | None
+    pokemon: object | None,
+    implied: str,
+    snapshot: RandbatsSnapshot,
+    species: str,
+    role: str | None,
 ) -> str:
-    revealed = getattr(pokemon, "item", None)
-    if revealed not in (None, "", "unknown_item"):
-        return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
+    # None is a removed item (Knock Off). unknown_item is still hidden.
+    if pokemon is not None:
+        revealed = getattr(pokemon, "item", None)
+        if revealed is None:
+            return "none"
+        if revealed not in ("", "unknown_item"):
+            return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     if implied:
         return normalize_name(implied) or "none"
     for species_set in snapshot.sets:
@@ -381,8 +601,10 @@ def _item(
     return "none"
 
 
-def _ability(pokemon: object, snapshot: RandbatsSnapshot, species: str, role: str | None) -> str:
-    revealed = getattr(pokemon, "ability", None)
+def _ability(
+    pokemon: object | None, snapshot: RandbatsSnapshot, species: str, role: str | None
+) -> str:
+    revealed = getattr(pokemon, "ability", None) if pokemon is not None else None
     if revealed not in (None, "", "unknown_ability"):
         return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     for species_set in snapshot.sets:
@@ -478,11 +700,61 @@ def _flag(conditions: object, needle: str) -> int:
     return 0
 
 
-def _weather(weather: object) -> str:
+def _weather(weather: object) -> tuple[str, int]:
+    turns = 0
     if isinstance(weather, Mapping) and weather:
-        weather = next(iter(weather))
+        key_obj, raw_turns = next(iter(weather.items()))
+        weather = key_obj
+        if isinstance(raw_turns, int) and not isinstance(raw_turns, bool):
+            turns = raw_turns
     key = normalize_name(str(getattr(weather, "name", weather) or ""))
-    return _WEATHER.get(key, "NONE")
+    return _WEATHER.get(key, "NONE"), max(0, min(8, turns))
+
+
+def _trick_room(fields: object) -> tuple[bool, int]:
+    if not isinstance(fields, Mapping):
+        return False, 0
+    for key, value in fields.items():
+        name = str(getattr(key, "name", key)).lower().replace("_", "")
+        if "trickroom" not in name:
+            continue
+        turns = value if isinstance(value, int) and not isinstance(value, bool) else 5
+        return True, max(0, min(5, int(turns)))
+    return False, 0
+
+
+_VOLATILE_IDS = {
+    "leechseed": "leechseed",
+    "substitute": "substitute",
+    "taunt": "taunt",
+    "encore": "encore",
+    "confusion": "confusion",
+}
+
+
+def _volatiles(pokemon: object) -> set[str]:
+    names: set[str] = set()
+    effects = getattr(pokemon, "effects", {}) or {}
+    keys = effects.keys() if isinstance(effects, Mapping) else effects
+    try:
+        iterator = list(keys)
+    except TypeError:
+        iterator = []
+    for key in iterator:
+        ident = normalize_name(getattr(key, "name", key))
+        mapped = _VOLATILE_IDS.get(ident)
+        if mapped:
+            names.add(mapped)
+    if getattr(pokemon, "must_recharge", False):
+        names.add("mustrecharge")
+    return names
+
+
+def _pp(move: object) -> int:
+    current = getattr(move, "current_pp", None)
+    if isinstance(current, bool) or not isinstance(current, int):
+        return 16
+    return max(0, min(64, current)) or 16
 
 
 def _spent(move: object) -> bool:
