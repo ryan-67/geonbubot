@@ -119,7 +119,7 @@ def mcts_pick(
     with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as pool:
         futures = [pool.submit(_search_one, poke_engine, state, each) for state, _w in jobs]
         for future, (_state_obj, weight) in zip(futures, jobs, strict=True):
-            scores = future.result()
+            scores = _scores_from(future)
             if not scores:
                 continue
             mass += weight
@@ -135,7 +135,10 @@ def _search_one(
 ) -> dict[tuple[str, bool], float]:
     try:
         result = poke_engine.mcts(state, int(duration_ms), 0, 1)  # type: ignore[attr-defined]
-    except (TypeError, ValueError, RuntimeError, AttributeError):
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:
+        # A Rust panic is a BaseException. Letting it escape hangs the battle.
         return {}
     scores: dict[tuple[str, bool], float] = {}
     for row in list(getattr(result, "s1", []) or []):
@@ -148,6 +151,18 @@ def _search_one(
             continue
         scores[split_choice(choice)] = total / visits
     return scores
+
+
+def _scores_from(future: object) -> dict[tuple[str, bool], float]:
+    try:
+        scores = future.result()  # type: ignore[attr-defined]
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:
+        return {}
+    if isinstance(scores, dict):
+        return scores
+    return {}
 
 
 def _role_weights(
