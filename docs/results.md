@@ -45,4 +45,22 @@ against a 1000-rated opponent. It is not a ladder rating.
 The local gates (at least 95% versus max-damage and 85% versus
 SimpleHeuristics) were not met. The 0 ms sample above had looked stronger
 against random and max-damage; that sample was 20 games and a different
-checkpoint. This 200-game run is the one to use.
+checkpoint.
+
+## Switches in the search, 200 games
+
+Date: 2026-12-17. Player code loaded at process start was `430bd4e`.
+The bench, hazards, boosts, and status are in the engine state, and a
+switch is scored against staying in. Same budget, same three opponents,
+same Wilson and Elo definitions. There were no ties.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 171 | 29 | 0 | 0.855 | 0.800-0.897 | 1308 |
+| max-damage | 200 | 151 | 49 | 0 | 0.755 | 0.691-0.809 | 1196 |
+| simple-heuristics | 200 | 85 | 115 | 0 | 0.425 | 0.359-0.494 | 947 |
+
+Versus the table above, the SimpleHeuristics intervals do not overlap
+(0.213-0.335, then 0.359-0.494). The random and max-damage intervals do
+overlap. The 95% and 85% local gates are still not met. A 40-game probe
+before this run was 18-22 against SimpleHeuristics and is not the result.

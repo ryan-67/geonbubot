@@ -40,22 +40,27 @@ because it is already built for gen6.
 4. Self-play cycles that append a weakness note and only promote on the
    Wilson gate.
 5. Two hundred local games with the default 3 second budget against
-   random-legal, max-damage, and SimpleHeuristics. Done on 2026-12-16
-   with the player at `1525dc9`. Results are in `docs/results.md`:
-   154-46, 140-60, and 54-146. Wilson lower bounds 0.707, 0.633, and
-   0.213. The 95% and 85% local gates were not met. Search in that run
-   saw the two active Pokémon and an HP leaf. Hazards and boosts on the
-   root state were copied into every leaf unchanged.
+   random-legal, max-damage, and SimpleHeuristics. Two runs are in
+   `docs/results.md`. At `1525dc9` (active Pokémon only): 154-46,
+   140-60, 54-146. At `430bd4e` (bench, hazards, boosts, status, and
+   switches scored): 171-29, 151-49, 85-115. Wilson intervals against
+   SimpleHeuristics do not overlap. The 95% and 85% local gates were
+   not met either time.
 6. Only then a ladder account, one battle at a time, paced, no chat.
 
 ## What is still far from the ladder gate
 
-A 200-game local pass at about one second of search per decision is a
-few hours on this machine. Matching Foul Play's gen4randombattle line
-(their post: GXE 85%, Elo 1728) also needs the bench in the engine state,
-Mega Evolution, and a value function that has seen hazards decide games.
-Those are not in v0.1.0. A reasonable engineering remainder, after the
-five steps above, is: bench-aware search, Mega and Knock Off in the
-damage filter, then several self-play cycles, then 200 rated ladder
-games. That last block is the gate. It is more than one evening of
-search tuning, and this note will not pretend otherwise.
+The 2026-12-17 run is 85-115 against SimpleHeuristics (win rate 0.425,
+interval 0.359-0.494). The local gate is 85%. The gap is still the
+part of the position the engine does not model: the opponent's bench,
+Mega Evolution, Knock Off removing an item, and a value function trained
+on games where hazards and setup decided the result. Damage-roll item
+filtering exists and is unit-tested, and it is not called from the live
+player. A 200-game local pass of this search takes about two and a half
+hours on this machine.
+
+Matching the ladder gate (GXE at least 75 and Elo at least 1550 over
+200 rated games) still needs that item filter in the loop, the
+opponent's bench in the search, Mega, and self-play cycles that only
+promote on the Wilson gate. That is more than one more evening. No
+gen6randombattle ladder number has been measured.
