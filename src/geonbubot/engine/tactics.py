@@ -99,7 +99,6 @@ def tactic_choice(battle: object) -> tuple[str, str] | None:
         if our_side and ident in _REMOVAL and our_left >= 2:
             return ("move", ident)
 
-    faster = effective_speed(active) >= effective_speed(opponent)
     if _fraction(active) == 1 and matchup(active, opponent) > 0:
         for move in moves:
             boosts = getattr(move, "boosts", None) or {}
@@ -107,15 +106,9 @@ def tactic_choice(battle: object) -> tuple[str, str] | None:
             if boosts and sum(boosts.values()) >= 2 and target == "self":
                 return ("move", normalize_name(getattr(move, "id", "")))
 
-    ko_move = _ko_move(active, opponent, moves, we_move_first=faster)
-    they_ko = _ko_move(opponent, active, _threats(opponent), we_move_first=not faster)
-    if ko_move is not None and (faster or they_ko is None):
-        return ("move", normalize_name(getattr(ko_move, "id", "")))
-
-    best = _best_damage(active, opponent, moves, we_move_first=faster)
-    if best is not None:
-        return ("move", normalize_name(getattr(best, "id", "")))
-    return ("move", normalize_name(getattr(moves[0], "id", "")))
+    # Damaging moves stay with the Python search. A full replacement lost
+    # the 200-game SimpleHeuristics comparison (72-128).
+    return None
 
 
 def _ko_move(

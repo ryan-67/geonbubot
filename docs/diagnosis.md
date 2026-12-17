@@ -68,3 +68,24 @@ real item (or none), hazards with spike layers, and mega choices
 (`move-mega` when the item is a mega stone). The Python value net is
 not a callback the Rust rollout accepts, so it stays a fallback, not a
 leaf inside that tree.
+
+## What was tried after this note
+
+Native MCTS as the live chooser, 20 games against SimpleHeuristics:
+4-16, win rate 0.200, interval 0.081-0.416, 960 seconds. It is not the
+live chooser.
+
+Exact damage as the whole move picker (`f3afb8f`), 200 games: 169-31
+against random-legal (0.845, 0.788-0.889), 162-38 against max-damage
+(0.810, 0.750-0.858), 72-128 against SimpleHeuristics (0.360,
+0.297-0.429). The SimpleHeuristics interval does not overlap the
+previous 200-game run's 0.392-0.529. Opponent stats were missing
+(all `None`) while ours were real, so the first version of that calc
+was on two different scales. After scaling both sides from base stats
+onto a 100 HP bar, the 200-game result was still the one above.
+
+The damaging-move half of that chooser was removed. Hazards, hazard
+removal, setup at full HP, and the terrible-matchup switch stay in
+front of the Python search. A 40-game check of that hybrid was 19-21
+(0.475, 0.329-0.625) in 588 seconds. That interval overlaps 0.46. It
+is not a gate measurement.

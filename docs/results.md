@@ -97,3 +97,20 @@ Yesterday's 200-game item-aware intervals were 0.777-0.880, 0.750-0.858,
 and 0.392-0.529. Each of those overlaps the interval above. The
 SimpleHeuristics point estimate is 0.360 against yesterday's 0.460.
 The local gates are still not met.
+
+## Exact-damage chooser, 200 games
+
+Date: 2026-12-17. Player `f3afb8f`. The move was chosen from engine
+damage rolls, hazard checks, and a type matchup, not from the Python
+tree. No ties. Elo is the logistic map against a 1000-rated opponent.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 169 | 31 | 0 | 0.845 | 0.788-0.889 | 1295 |
+| max-damage | 200 | 162 | 38 | 0 | 0.810 | 0.750-0.858 | 1252 |
+| simple-heuristics | 200 | 72 | 128 | 0 | 0.360 | 0.297-0.429 | 900 |
+
+The SimpleHeuristics interval does not overlap the 0.392-0.529 interval
+from the item-aware search above. This chooser is worse on that
+matchup. The local gates are not met. Native MCTS was also probed for
+20 games and went 4-16 (0.200, 0.081-0.416); it is not the live chooser.
