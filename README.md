@@ -166,8 +166,10 @@ and the opponent's likely item in the damage calc. Earlier runs are in
 | max-damage | 200 | 162 | 0.810 | 0.750-0.858 | 1252 |
 | simple-heuristics | 200 | 92 | 0.460 | 0.392-0.529 | 972 |
 
-The design's local gates are not met. No public ladder games have been
-played. Foul Play was not run.
+The design's local gates are not met. A later 100-game check of damage
+rolls, the battle book, and opponent switches is in
+[docs/results.md](docs/results.md); its intervals overlap this table.
+No public ladder games have been played. Foul Play was not run.
 
 ## Layout
 

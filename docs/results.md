@@ -79,4 +79,21 @@ the heaviest item on the top remaining role. There were no ties.
 
 These intervals overlap the switch-aware run on every opponent. This
 table does not show a separated gain from the item. The local gates are
-still not met. This is the measurement of the player on main.
+still not met.
+
+## Damage rolls, the battle book, and opponent switches, 100 games
+
+Date: 2026-12-17. Player code loaded at process start was `0e7d938`.
+Same 3 second budget. 100 games each, because a 200-game pass did not
+fit the session. There were no ties. Elo is the same logistic map.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 100 | 86 | 14 | 0 | 0.860 | 0.779-0.915 | 1315 |
+| max-damage | 100 | 83 | 17 | 0 | 0.830 | 0.745-0.891 | 1275 |
+| simple-heuristics | 100 | 36 | 64 | 0 | 0.360 | 0.273-0.458 | 900 |
+
+Yesterday's 200-game item-aware intervals were 0.777-0.880, 0.750-0.858,
+and 0.392-0.529. Each of those overlaps the interval above. The
+SimpleHeuristics point estimate is 0.360 against yesterday's 0.460.
+The local gates are still not met.
