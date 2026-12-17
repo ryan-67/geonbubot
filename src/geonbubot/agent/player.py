@@ -320,13 +320,23 @@ def _net_prior(
     our_types = _type_names(getattr(battle, "active_pokemon", None))
     vectors = [action_vector(action, our_types=our_types) for action in actions]
     scores, _win = score_actions(player.net, state_vector(state), vectors)
-    peak = max(scores) if scores else 0.0
-    weights = [math.exp(score - peak) for score in scores]
+    move_scores = [
+        score for action, score in zip(actions, scores, strict=True) if action.kind == "move"
+    ]
+    if not move_scores:
+        return {}
+    peak = max(move_scores)
+    weights = [math.exp(score - peak) for score in move_scores]
     scale = sum(weights) or 1.0
-    return {
-        (normalize_name(action.name), False): weight / scale
-        for action, weight in zip(actions, weights, strict=True)
-    }
+    prior: dict[tuple[str, bool], float] = {}
+    cursor = 0
+    for action in actions:
+        # The replay fit labels moves, not switches. A switch score is noise.
+        if action.kind != "move":
+            continue
+        prior[(normalize_name(action.name), False)] = weights[cursor] / scale
+        cursor += 1
+    return prior
 
 
 def _trace_mcts(
