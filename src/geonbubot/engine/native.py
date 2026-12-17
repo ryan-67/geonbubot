@@ -195,7 +195,10 @@ def _blend(
     search = _softmax_list([totals[key] for key in keys])
     raw = [max(0.0, prior.get(key, 0.0)) for key in keys]
     scale = sum(raw) or 1.0
-    mixed = [(1.0 - weight) * left + weight * (right / scale) for left, right in zip(search, raw)]
+    mixed = [
+        (1.0 - weight) * left + weight * (right / scale)
+        for left, right in zip(search, raw, strict=True)
+    ]
     return keys[max(range(len(keys)), key=mixed.__getitem__)]
 
 
