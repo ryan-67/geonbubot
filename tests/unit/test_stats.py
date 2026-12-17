@@ -24,9 +24,7 @@ def test_omitted_evs_stay_at_85_and_explicit_zero_attack_stays() -> None:
 
 def test_hidden_power_ice_with_zero_attack_lowers_defense() -> None:
     snapshot = load_sets()
-    _level, _evs, ivs = role_spreads(
-        snapshot, "Ampharos", "Bulky Attacker", ("Hidden Power Ice",)
-    )
+    _level, _evs, ivs = role_spreads(snapshot, "Ampharos", "Bulky Attacker", ("Hidden Power Ice",))
     assert ivs["atk"] == 0
     assert ivs["def"] == 30
 
