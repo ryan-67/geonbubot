@@ -73,6 +73,35 @@ def test_search_switches_into_an_immunity() -> None:
     assert choice.index == 1
 
 
+def test_choice_band_makes_staying_in_worse() -> None:
+    from dataclasses import replace
+
+    base = replace(
+        blank_state(),
+        our_hp=1.0,
+        opp_hp=1.0,
+        our_species="snorlax",
+        opp_species="golem",
+        our_speed=40,
+        opp_speed=200,
+    )
+    stay = move_option("swordsdance", ("rock", "ground"))
+    threat = (move_option("tackle", ("normal",)),)
+
+    def score(item: str) -> float:
+        choice = search(
+            replace(base, opp_item=item),
+            [stay],
+            opponent_moves=threat,
+            our_types=("normal",),
+            search_ms=800,
+        )
+        assert choice.source.startswith("engine-depth-")
+        return choice.scores[0]
+
+    assert score("choiceband") < score("leftovers")
+
+
 def test_status_names_do_not_crash_the_engine() -> None:
     from dataclasses import replace
 

@@ -417,6 +417,7 @@ def _engine_state(
             hp_ratio=state.opp_hp,
             speed=state.opp_speed,
             status=state.opp_status,
+            item=state.opp_item or "leftovers",
         )
     ]
     return poke_engine.State(  # type: ignore[attr-defined]
@@ -456,6 +457,7 @@ def _pokemon(
     hp_ratio: float,
     speed: float,
     status: str = "",
+    item: str = "leftovers",
 ) -> object:
     pair = _type_pair(types)
     maxhp = 100
@@ -468,12 +470,17 @@ def _pokemon(
         hp=hp,
         maxhp=maxhp,
         ability="none",
-        item="leftovers",
+        item=_item_id(item),
         nature="serious",
         speed=max(1, int(speed) if speed else 150),
         status=_status_id(status),
         moves=[poke_engine.Move(id=move, pp=16) for move in moves[:4]],  # type: ignore[attr-defined]
     )
+
+
+def _item_id(item: str) -> str:
+    cleaned = "".join(char for char in item.casefold() if char.isalnum())
+    return cleaned or "leftovers"
 
 
 def _status_id(status: str) -> str:

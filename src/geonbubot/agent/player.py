@@ -190,7 +190,32 @@ def _public_state(battle: AbstractBattle, snapshot: RandbatsSnapshot) -> PublicS
         opp_speed=_speed(theirs),
         belief_top=belief_top,
         roles_alive=roles_alive,
+        opp_item=_likely_item(theirs, snapshot),
     )
+
+
+def _likely_item(pokemon: object, snapshot: RandbatsSnapshot) -> str:
+    """Revealed item, otherwise the heaviest item on the top remaining role."""
+    revealed = getattr(pokemon, "item", None)
+    if revealed not in (None, "", "unknown_item"):
+        return normalize_name(str(getattr(revealed, "name", revealed)))
+    species = str(getattr(pokemon, "species", "") or "")
+    if not species:
+        return ""
+    revealed_moves = frozenset(normalize_name(move) for move in getattr(pokemon, "moves", {}))
+    posterior = update_posterior(species, Evidence(moves=revealed_moves), snapshot)
+    best = max(posterior.roles, key=lambda role: role.posterior, default=None)
+    if best is None:
+        return ""
+    for species_stats in snapshot.stats:
+        if normalize_name(species_stats.species) != normalize_name(species):
+            continue
+        for role_stats in species_stats.roles:
+            if role_stats.role != best.role or not role_stats.items:
+                continue
+            top = max(role_stats.items, key=lambda option: option.weight)
+            return normalize_name(top.name)
+    return ""
 
 
 def _belief(pokemon: object, snapshot: RandbatsSnapshot) -> tuple[float, float]:

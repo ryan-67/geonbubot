@@ -52,6 +52,7 @@ class PublicState:
     opp_speed: float = 0.0
     belief_top: float = 1.0
     roles_alive: float = 1.0
+    opp_item: str = ""
 
 
 @dataclass(frozen=True)
