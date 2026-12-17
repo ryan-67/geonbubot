@@ -33,6 +33,7 @@ useful number.
 ## Limits
 
 The net does not see the full team, items, or a reconstructed simulator
-state. The 20-game local eval in `docs/results.md` used an older checkpoint
-at a 0 ms budget and lost to SimpleHeuristics. No public ladder games were
-played for this card.
+state. It is the fallback when MCTS returns nothing. The 2026-12-17
+200-game table in `docs/results.md` is the multi-world MCTS player, not
+a new fit of this file. The replay cache on that machine had 3 files, so
+the net was not retrained. No public ladder games were played for this card.

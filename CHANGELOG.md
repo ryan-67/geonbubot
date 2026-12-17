@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+### Changed
+
+- The live chooser is multi-world poke-engine MCTS. Opponent stats come from the pinned sets (85 EVs and 31 IVs when the set omits them). Unrevealed opponent slots are filled so a short party is not six fainted placeholders.
+- Local 200-game results are in `docs/results.md`. No public ladder games.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

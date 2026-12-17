@@ -114,3 +114,41 @@ The SimpleHeuristics interval does not overlap the 0.392-0.529 interval
 from the item-aware search above. This chooser is worse on that
 matchup. The local gates are not met. Native MCTS was also probed for
 20 games and went 4-16 (0.200, 0.081-0.416); it is not the live chooser.
+
+## Multi-world MCTS, 200 games
+
+Date: 2026-12-17. The chooser is `poke_engine.mcts` on up to four belief
+worlds. Each world gets at most 320 ms. The wheel holds the GIL, so the
+worlds run one after another. Random-legal and SimpleHeuristics loaded
+`94cb693`. Max-damage loaded `aae72d3` and its log has no engine panic;
+the later commits only stop an Encore panic from hanging the battle.
+There were no ties. Elo is the logistic map against a 1000-rated
+opponent. It is not a ladder rating.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 194 | 6 | 0 | 0.970 | 0.936-0.986 | 1604 |
+| max-damage | 200 | 190 | 10 | 0 | 0.950 | 0.910-0.973 | 1512 |
+| simple-heuristics | 200 | 171 | 29 | 0 | 0.855 | 0.800-0.897 | 1308 |
+
+The recorded win rates meet the local gates (at least 95% versus
+max-damage, at least 85% versus SimpleHeuristics). The intervals still
+include values under those lines (0.910 and 0.800). A 50-game probe
+before this table was 38-12 against SimpleHeuristics (0.760,
+0.626-0.857) with 4 searches out of 1,448 returning nothing.
+
+The 4-16 MCTS probe was a broken state. Opponent stats from the battle
+were all missing while ours were real, and a party shorter than six is
+padded with fainted slots, so knocking out the one revealed Pokémon won
+the search. Omitted EVs are 85 and omitted IVs are 31. That matched
+Showdown's stats on our team in one live battle, 6 of 6. The factory
+path's 84 is a different generator. Hidden Power Ice is the engine id
+`hiddenpowerice60`.
+
+The earlier "engine returned nothing" count (300 of 978) was the Python
+search, mostly forced switches, where that path had no move to score.
+It was not an MCTS dropout count.
+
+No public ladder games were played. The behavior-cloning net was not
+retrained for this table. Three replay files were on disk, not the
+1,500-row corpus. The net is only the fallback when MCTS returns nothing.
