@@ -267,3 +267,29 @@ The match took 3415 seconds. The interval does not overlap
 0.963-1.000, so the change was reverted (`7cec578`). Foul Play was
 not run on this build. Ten-loss score drops are in
 `docs/weakness-reports/v0.3.0.md`.
+
+## Plausible hidden teams, not kept
+
+Date: 2026-12-18. `c7a8d80` can fill unrevealed opponent slots from
+rated-replay species frequencies (one mega, one per base species, at
+most two of a type). That flag was on. The switch prior was off. The
+passive penalty stayed on. Same opponents and Wilson definition. No
+ties. Logs had no forfeits and no `|error|`.
+
+| Opponent | Games | Wins | Losses | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | --- |
+| SimpleHeuristics | 100 | 88 | 12 | 0.880 | 0.802-0.930 |
+| Foul Play | 100 | 31 | 69 | 0.310 | 0.228-0.406 |
+
+SimpleHeuristics took 3434 seconds. Foul Play took 7169 seconds, with
+the same external settings (`search-time-ms 800`, parallelism 2,
+threads 1). The SimpleHeuristics interval overlaps the penalty
+repeat 0.838-0.952. The Foul Play interval overlaps the penalty
+build's 0.319-0.508. Both point estimates are lower (88 against 91,
+31 against 41). The flag stays off. It is not an improvement.
+
+The switch prior is in the same commit and was not on for these
+games. Rated players switched on 13901 of 34678 disadvantage turns
+(0.401), 15604 of 62963 even turns (0.248), and 6579 of 34357
+advantage turns (0.191). Disadvantage means the opponent's active is
+hit harder by our types than we are by theirs.
