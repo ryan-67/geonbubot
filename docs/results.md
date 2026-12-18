@@ -227,3 +227,22 @@ sample. The penalty stays. It is a separated gain against
 SimpleHeuristics and not a separated gain against Foul Play. The
 replayed decisions and the reason a longer search and a worst-case mix
 were not the next change are in `docs/weakness-reports/v0.3.0.md`.
+
+The 100-0 logs were checked before the next change. They are finished
+games against the same `SimpleHeuristicsPlayer`, with no forfeits and
+no `|error|` lines. Median length is 19 turns. The claim stays.
+
+## Setup world, reverted
+
+Date: 2026-12-18. `16f75c2` gave one extra world to a setup move the
+searched fills omitted. Versus SimpleHeuristics, 100 games finished
+90-10. No ties. The same Wilson definition.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| SimpleHeuristics | 100 | 90 | 10 | 0 | 0.900 | 0.826-0.945 |
+
+The match took 3415 seconds. The interval does not overlap
+0.963-1.000, so the change was reverted (`7cec578`). Foul Play was
+not run on this build. Ten-loss score drops are in
+`docs/weakness-reports/v0.3.0.md`.
