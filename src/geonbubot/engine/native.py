@@ -126,15 +126,14 @@ class WorldPool:
         )
         atexit.register(self.close)
 
-    def search(self, blobs: list[str], duration_ms: int) -> list[dict[tuple[str, bool], float]]:
-        """Run one MCTS per blob. A failed world contributes an empty dict."""
+    def search(
+        self, blobs: list[str], duration_ms: int
+    ) -> list[tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]]:
+        """Run one MCTS per blob. A failed world contributes empty score maps."""
         if not blobs:
             return []
         futures = [self._executor.submit(_search_blob, blob, int(duration_ms)) for blob in blobs]
-        found: list[dict[tuple[str, bool], float]] = []
-        for future in futures:
-            found.append(_scores_from(future, timeout=8))
-        return found
+        return [_scores_from(future, timeout=8) for future in futures]
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
@@ -180,6 +179,7 @@ def mcts_pick(
     if not jobs:
         return None
     totals: dict[tuple[str, bool], float] = {}
+    theirs: dict[tuple[str, bool], float] = {}
     mass = 0.0
     if pool is not None and len(jobs) > 1:
         blobs: list[str] = []
@@ -190,27 +190,74 @@ def mcts_pick(
             except (TypeError, ValueError, RuntimeError, AttributeError):
                 continue
             weights.append(weight)
-        for scores, weight in zip(pool.search(blobs, each), weights, strict=True):
-            if not scores:
-                continue
-            mass += weight
-            for key, average in scores.items():
-                totals[key] = totals.get(key, 0.0) + weight * average
+        pairs = pool.search(blobs, each)
+        for (scores, opponent), weight in zip(pairs, weights, strict=True):
+            mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
     else:
         for state, weight in jobs:
-            scores = _search_one(poke_engine, state, each)
-            if not scores:
-                continue
-            mass += weight
-            for key, average in scores.items():
-                totals[key] = totals.get(key, 0.0) + weight * average
+            scores, opponent = _search_one(poke_engine, state, each)
+            mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
     if mass <= 0 or not totals:
         return None
     if record is not None:
         record.append(dict(totals))
+    totals = _penalize_passive(totals, theirs)
     if prior and 0.0 < prior_weight < 1.0:
         return _blend(totals, prior, prior_weight)
     return max(totals, key=lambda key: totals[key])
+
+
+def _accumulate(
+    mass: float,
+    totals: dict[tuple[str, bool], float],
+    theirs: dict[tuple[str, bool], float],
+    scores: dict[tuple[str, bool], float],
+    opponent: dict[tuple[str, bool], float],
+    weight: float,
+) -> tuple[float, dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
+    if not scores:
+        return mass, totals, theirs
+    mass += weight
+    for key, average in scores.items():
+        totals[key] = totals.get(key, 0.0) + weight * average
+    for key, average in opponent.items():
+        theirs[key] = theirs.get(key, 0.0) + weight * average
+    return mass, totals, theirs
+
+
+# Heals and our own setup. Used only when the opponent's best root line is
+# itself a setup move. The engine's boost term does not shrink with HP, so a
+# Calm Mind can outrank the attack that would have stopped theirs.
+_PASSIVE = _SETUP_MOVES | {
+    "healorder",
+    "milkdrink",
+    "moonlight",
+    "morningsun",
+    "protect",
+    "recover",
+    "rest",
+    "roost",
+    "shoreup",
+    "slackoff",
+    "softboiled",
+    "strengthsap",
+    "synthesis",
+    "wish",
+}
+
+
+def _penalize_passive(
+    ours: dict[tuple[str, bool], float],
+    theirs: dict[tuple[str, bool], float],
+    amount: float = 0.05,
+) -> dict[tuple[str, bool], float]:
+    """Drop heals and setup when the search's best opponent line is setup."""
+    if not theirs:
+        return ours
+    best = max(theirs, key=lambda key: theirs[key])
+    if best[0] not in _SETUP_MOVES:
+        return ours
+    return {key: value - amount if key[0] in _PASSIVE else value for key, value in ours.items()}
 
 
 def _blend(
@@ -263,32 +310,40 @@ def _init_worker() -> None:
     _ENGINE = poke_engine
 
 
-def _search_blob(blob: str, duration_ms: int) -> dict[tuple[str, bool], float]:
+def _search_blob(
+    blob: str, duration_ms: int
+) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
     engine = _ENGINE
     if engine is None:
         _init_worker()
         engine = _ENGINE
     if engine is None:
-        return {}
+        return {}, {}
     try:
         state = engine.State.from_string(blob)  # type: ignore[attr-defined]
     except (TypeError, ValueError, RuntimeError, AttributeError):
-        return {}
+        return {}, {}
     return _search_one(engine, state, duration_ms)
 
 
 def _search_one(
     poke_engine: object, state: object, duration_ms: int
-) -> dict[tuple[str, bool], float]:
+) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
     try:
         result = poke_engine.mcts(state, int(duration_ms), 0, 1)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
         # A Rust panic is a BaseException. Letting it escape hangs the battle.
-        return {}
+        return {}, {}
+    return _read_side(getattr(result, "s1", [])), _read_side(getattr(result, "s2", []))
+
+
+def _read_side(rows: object) -> dict[tuple[str, bool], float]:
     scores: dict[tuple[str, bool], float] = {}
-    for row in list(getattr(result, "s1", []) or []):
+    if not isinstance(rows, list):
+        return scores
+    for row in rows:
         visits = int(getattr(row, "visits", 0) or 0)
         if visits <= 0:
             continue
@@ -300,16 +355,23 @@ def _search_one(
     return scores
 
 
-def _scores_from(future: object, timeout: float | None = None) -> dict[tuple[str, bool], float]:
+def _scores_from(
+    future: object, timeout: float | None = None
+) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
     try:
         scores = future.result(timeout=timeout)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
-        return {}
-    if isinstance(scores, dict):
+        return {}, {}
+    if (
+        isinstance(scores, tuple)
+        and len(scores) == 2
+        and isinstance(scores[0], dict)
+        and isinstance(scores[1], dict)
+    ):
         return scores
-    return {}
+    return {}, {}
 
 
 def _role_weights(

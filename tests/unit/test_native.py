@@ -118,6 +118,18 @@ def test_blend_can_override_a_weak_search_score() -> None:
     assert _blend(totals, prior, 0.95)[0] == "thunderbolt"
 
 
+def test_passive_moves_drop_when_the_opponent_line_is_setup() -> None:
+    from geonbubot.engine.native import _penalize_passive
+
+    ours = {("slackoff", False): 0.51, ("scald", False): 0.48}
+    setup = {("calmmind", False): 0.60, ("moonblast", False): 0.40}
+    attack = {("earthquake", False): 0.70}
+    penalized = _penalize_passive(ours, setup)
+    assert max(penalized, key=penalized.get) == ("scald", False)
+    kept = _penalize_passive(ours, attack)
+    assert max(kept, key=kept.get) == ("slackoff", False)
+
+
 def test_cosmetic_forme_uses_the_base_species_set() -> None:
     from geonbubot.engine.native import _moves, set_species
 
