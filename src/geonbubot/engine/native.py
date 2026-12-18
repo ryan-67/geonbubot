@@ -9,7 +9,6 @@ averages.
 from __future__ import annotations
 
 import atexit
-import json
 import multiprocessing
 import random
 from collections.abc import Mapping
@@ -17,7 +16,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
-from geonbubot.data.sets import RandbatsSnapshot, pinned_snapshot_dir
+from geonbubot.data.sets import RandbatsSnapshot
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.stats import compute_stats, finalize_attack, role_spreads
 
@@ -67,29 +66,6 @@ _SETUP_MOVES = frozenset(
         "swordsdance",
         "tailglow",
         "workup",
-    }
-)
-
-# Phaze, Haze, and priority. Kept when our own move list is longer than four.
-_ANSWER_MOVES = frozenset(
-    {
-        "aquajet",
-        "bulletpunch",
-        "circlethrow",
-        "dragontail",
-        "extremespeed",
-        "fakeout",
-        "feint",
-        "haze",
-        "iceshard",
-        "machpunch",
-        "quickattack",
-        "roar",
-        "shadowsneak",
-        "suckerpunch",
-        "vacuumwave",
-        "watershuriken",
-        "whirlwind",
     }
 )
 
@@ -187,18 +163,16 @@ def mcts_pick(
 
     target = 1 if search_ms < 1000 else worlds
     roles = _role_weights(battle, snapshot, target)
-    plans = _with_setup_world(battle, snapshot, roles, _expand_worlds(roles, target))
+    plans = _expand_worlds(roles, target)
     each = (
         max(50, world_ms)
         if pool is not None and search_ms >= 1000
         else max(150, min(320, search_ms))
     )
     jobs: list[tuple[object, float]] = []
-    for role, weight, salt, force_move in plans:
+    for role, weight, salt in plans:
         try:
-            state = _state(
-                poke_engine, battle, snapshot, implied_item, role, salt, force_move=force_move
-            )
+            state = _state(poke_engine, battle, snapshot, implied_item, role, salt)
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
         jobs.append((state, weight))
@@ -326,143 +300,6 @@ def _expand_worlds(
     return [(role, weight / copies[role], index) for index, (role, weight) in enumerate(raw)]
 
 
-def _with_setup_world(
-    battle: object,
-    snapshot: RandbatsSnapshot,
-    roles: list[tuple[str | None, float]],
-    plans: list[tuple[str | None, float, int]],
-) -> list[tuple[str | None, float, int, str | None]]:
-    """Add one world for a legal setup move the searched fills leave out.
-
-    The world's weight is the move's role probability, or the share of
-    rated replays in which that species used the move when no role lists
-    it (a mega-only Calm Mind). Below 0.05 the world is skipped.
-    """
-    tagged: list[tuple[str | None, float, int, str | None]] = [
-        (role, weight, salt, None) for role, weight, salt in plans
-    ]
-    active = getattr(battle, "opponent_active_pokemon", None)
-    species = set_species(snapshot, getattr(active, "species", "") or "")
-    if not species:
-        return tagged
-    revealed = frozenset(
-        engine_move_id(getattr(move, "id", "") or "")
-        for move in _move_values(active)
-        if engine_move_id(getattr(move, "id", "") or "")
-    )
-    modeled: set[str] = set()
-    for role, _weight in roles:
-        modeled.update(_fill_order(_role_move_names(snapshot, species, role))[:4])
-    extra = _unmodeled_setup(snapshot, species, revealed, modeled)
-    if extra is None or not tagged:
-        return tagged
-    move, prob = extra
-    scaled: list[tuple[str | None, float, int, str | None]] = [
-        (role, weight * (1.0 - prob), salt, None) for role, weight, salt, _force in tagged
-    ]
-    heavy = scaled[0][0]
-    scaled.append((heavy, prob, len(scaled), move))
-    return scaled
-
-
-def _unmodeled_setup(
-    snapshot: RandbatsSnapshot,
-    species: str,
-    revealed: frozenset[str],
-    modeled: set[str],
-) -> tuple[str, float] | None:
-    """Highest-probability setup move that no searched fill contains."""
-    if len(revealed) >= 4:
-        return None
-    posterior = update_posterior(species, Evidence(moves=revealed), snapshot)
-    best_move = ""
-    best_prob = 0.0
-    for move, by_role in _setup_weights(snapshot, species).items():
-        if move in revealed or move in modeled:
-            continue
-        prob = sum(row.posterior * by_role.get(row.role, 0.0) for row in posterior.roles)
-        if prob > best_prob:
-            best_move, best_prob = move, prob
-    if best_prob <= 0:
-        mega = "" if species.endswith("mega") else species + "mega"
-        if mega and _forme_allows(snapshot, mega, revealed):
-            for move, rate in _setup_rates().get(species, {}).items():
-                if move in revealed or move in modeled or move not in _SETUP_MOVES:
-                    continue
-                if not _move_on_species(snapshot, mega, move):
-                    continue
-                if rate > best_prob:
-                    best_move, best_prob = move, rate
-    if best_prob < 0.05 or not best_move:
-        return None
-    return best_move, best_prob
-
-
-def _setup_weights(snapshot: RandbatsSnapshot, species: str) -> dict[str, dict[str, float]]:
-    weights: dict[str, dict[str, float]] = {}
-    for stats in snapshot.stats:
-        if normalize_name(stats.species) != species:
-            continue
-        for role in stats.roles:
-            for option in role.moves:
-                move = engine_move_id(option.name)
-                if move not in _SETUP_MOVES:
-                    continue
-                weights.setdefault(move, {})[role.role] = option.weight
-    return weights
-
-
-def _forme_allows(snapshot: RandbatsSnapshot, species: str, revealed: frozenset[str]) -> bool:
-    for species_set in snapshot.sets:
-        if normalize_name(species_set.species) != species:
-            continue
-        for role in species_set.roles:
-            have = {engine_move_id(move) for move in role.moves}
-            if revealed <= have:
-                return True
-    return False
-
-
-def _move_on_species(snapshot: RandbatsSnapshot, species: str, move: str) -> bool:
-    for species_set in snapshot.sets:
-        if normalize_name(species_set.species) != species:
-            continue
-        for role in species_set.roles:
-            if move in {engine_move_id(name) for name in role.moves}:
-                return True
-    return False
-
-
-_SETUP_RATES: dict[str, dict[str, float]] | None = None
-
-
-def _setup_rates() -> dict[str, dict[str, float]]:
-    """Share of rated battles where a species used a setup move at least once.
-
-    Built from the 2400 replays rated 1500 or higher. A mega forme's move is
-    also counted for the base species. Species seen in fewer than 20 battles
-    are omitted.
-    """
-    global _SETUP_RATES
-    if _SETUP_RATES is not None:
-        return _SETUP_RATES
-    rates: dict[str, dict[str, float]] = {}
-    path = pinned_snapshot_dir() / "setup-frequency.json"
-    if path.is_file():
-        payload = json.loads(path.read_text())
-        if isinstance(payload, dict):
-            for species, moves in payload.items():
-                if not isinstance(moves, dict):
-                    continue
-                bucket: dict[str, float] = {}
-                for move, info in moves.items():
-                    if isinstance(info, dict) and isinstance(info.get("rate"), int | float):
-                        bucket[str(move)] = float(info["rate"])
-                rates[str(species)] = bucket
-    _SETUP_RATES = rates
-    return rates
-
-
 _ENGINE: object | None = None
 
 
@@ -562,7 +399,6 @@ def _state(
     implied_item: str,
     role: str | None = None,
     salt: int = 0,
-    force_move: str | None = None,
 ) -> object:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
@@ -587,7 +423,6 @@ def _state(
         role,
         pad=True,
         salt=salt,
-        force_move=force_move,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
@@ -617,7 +452,6 @@ def _party(
     *,
     pad: bool,
     salt: int,
-    force_move: str | None = None,
 ) -> list[object]:
     """Alive Pokémon, active first.
 
@@ -640,7 +474,6 @@ def _party(
                 allow_fainted=True,
                 fill=pad,
                 legal=legal,
-                force_move=force_move,
             )
         )
     fainted = 0
@@ -681,10 +514,9 @@ def _pokemon(
     allow_fainted: bool,
     fill: bool,
     legal: set[str] | None,
-    force_move: str | None = None,
 ) -> object:
     species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
-    moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal, force_move=force_move)
+    moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
     numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
@@ -810,7 +642,6 @@ def _moves(
     *,
     fill: bool,
     legal: set[str] | None,
-    force_move: str | None = None,
 ) -> list[tuple[str, int]]:
     found: list[tuple[str, int]] = []
     seen: set[str] = set()
@@ -824,16 +655,11 @@ def _moves(
             continue
         seen.add(ident)
         found.append((ident, _pp(move)))
-    revealed_n = len(found)
-    if not fill and revealed_n > 4:
-        found = _prefer_answers(found)[:4]
-        seen = {name for name, _pp in found}
-    elif revealed_n > 4:
-        found = found[:4]
-        seen = {name for name, _pp in found}
+        if len(found) == 4:
+            return found
     if legal is not None and not found:
         return [(move, 16) for move in list(legal)[:4]] or [("struggle", 1)]
-    if fill and len(found) < 4:
+    if fill:
         for extra in _fill_order(_role_move_names(snapshot, species, role)):
             if extra in seen:
                 continue
@@ -841,20 +667,7 @@ def _moves(
             found.append((extra, 16))
             if len(found) == 4:
                 break
-    forced = engine_move_id(force_move or "")
-    if fill and forced and forced not in seen and revealed_n < 4:
-        if len(found) >= 4:
-            found[-1] = (forced, 16)
-        else:
-            found.append((forced, 16))
     return found or [("tackle", 16)]
-
-
-def _prefer_answers(found: list[tuple[str, int]]) -> list[tuple[str, int]]:
-    """Phaze, Haze, and priority stay when a known list has to be cut to four."""
-    answers = [item for item in found if item[0] in _ANSWER_MOVES]
-    rest = [item for item in found if item[0] not in _ANSWER_MOVES]
-    return answers + rest
 
 
 def _role_move_names(snapshot: RandbatsSnapshot, species: str, role: str | None) -> list[str]:

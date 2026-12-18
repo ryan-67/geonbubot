@@ -152,69 +152,6 @@ def test_a_lower_weight_setup_move_keeps_a_slot() -> None:
     assert "earthquake" in ordered[:4]
 
 
-def test_sableye_gains_a_calm_mind_world() -> None:
-    from geonbubot.engine.native import _fill_order, _role_move_names, _unmodeled_setup
-
-    snapshot = load_sets()
-    modeled = set(_fill_order(_role_move_names(snapshot, "sableye", "Bulky Support"))[:4])
-    extra = _unmodeled_setup(snapshot, "sableye", frozenset(), modeled)
-    assert extra is not None
-    move, prob = extra
-    assert move == "calmmind"
-    assert prob > 0.5
-
-
-def test_knock_off_rules_out_sableye_calm_mind() -> None:
-    from geonbubot.engine.native import _fill_order, _role_move_names, _unmodeled_setup
-
-    snapshot = load_sets()
-    modeled = set(_fill_order(_role_move_names(snapshot, "sableye", "Bulky Support"))[:4])
-    assert _unmodeled_setup(snapshot, "sableye", frozenset({"knockoff"}), modeled) is None
-
-
-def test_a_modeled_setup_move_is_not_added_twice() -> None:
-    from geonbubot.engine.native import _fill_order, _role_move_names, _unmodeled_setup
-
-    snapshot = load_sets()
-    modeled: set[str] = set()
-    for role in ("Bulky Support", "Bulky Setup"):
-        modeled.update(_fill_order(_role_move_names(snapshot, "altaria", role))[:4])
-    assert "dragondance" in modeled
-    assert _unmodeled_setup(snapshot, "altaria", frozenset(), modeled) is None
-
-
-def test_our_roar_keeps_a_slot_in_a_long_list() -> None:
-    from geonbubot.engine.native import _moves
-
-    names = ("tackle", "scratch", "pound", "quickattack", "roar")
-    mon = SimpleNamespace(moves={name: SimpleNamespace(id=name, current_pp=8) for name in names})
-    kept = [
-        name for name, _pp in _moves(mon, load_sets(), "charizard", None, fill=False, legal=None)
-    ]
-    assert "roar" in kept
-    assert len(kept) == 4
-
-
-def test_forced_setup_replaces_the_last_filler() -> None:
-    from geonbubot.engine.native import _moves
-
-    mon = SimpleNamespace(moves={})
-    kept = [
-        name
-        for name, _pp in _moves(
-            mon,
-            load_sets(),
-            "sableye",
-            "Bulky Support",
-            fill=True,
-            legal=None,
-            force_move="calmmind",
-        )
-    ]
-    assert "calmmind" in kept
-    assert len(kept) == 4
-
-
 def test_process_pool_searches_two_worlds() -> None:
     from geonbubot.engine.native import WorldPool
 
