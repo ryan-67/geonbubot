@@ -206,3 +206,24 @@ had been modeled as Tackle. It is not a separated win-rate gain.
 Loss tags are in `docs/weakness-reports/v0.3.0.md`. A new 60-game
 SimpleHeuristics sample with logs finished 54-6 (0.900, 0.799-0.953).
 The original 20 losses from the 180-20 run were not saved.
+
+## Passive-move penalty, 100 games
+
+Date: 2026-12-18. Player code loaded at process start was `7f2808e`.
+When the weight-averaged opponent root move is a setup move, heals and
+our own setup lose 0.05 before the choice. Same Foul Play process
+settings as the table above. Our worlds stayed at 400 ms. No ties.
+Replay logs confirmed the win counts.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Foul Play | 100 | 41 | 59 | 0 | 0.410 | 0.319-0.508 |
+| SimpleHeuristics | 100 | 100 | 0 | 0 | 1.000 | 0.963-1.000 |
+
+Foul Play took 7629 seconds. SimpleHeuristics took 3304 seconds. The
+Foul Play interval overlaps 0.309-0.498 from the 40-60 sample. The
+SimpleHeuristics interval does not overlap 0.838-0.952 from the 91-9
+sample. The penalty stays. It is a separated gain against
+SimpleHeuristics and not a separated gain against Foul Play. The
+replayed decisions and the reason a longer search and a worst-case mix
+were not the next change are in `docs/weakness-reports/v0.3.0.md`.
