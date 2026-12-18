@@ -64,6 +64,8 @@ class GeonbuPlayer(Player):
         self.worlds = WorldPool() if engine_available() and search_ms > 0 else None
         self.policy_weight = 0.0
         self.world_ms = 400
+        self.hidden_teams = False
+        self.switch_prior = False
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -117,6 +119,8 @@ class GeonbuPlayer(Player):
             prior_weight=self.policy_weight,
             record=record,
             world_ms=self.world_ms,
+            hidden_teams=self.hidden_teams,
+            switch_prior=self.switch_prior,
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)

@@ -164,6 +164,57 @@ def test_process_pool_searches_two_worlds() -> None:
     assert picked[0]
 
 
+def test_switch_rate_uses_the_replay_counts() -> None:
+    from geonbubot.engine.native import _hidden_prior, _switch_rate
+
+    rows = _hidden_prior()["switch"]
+    behind = rows["disadvantage"]
+    ahead = rows["advantage"]
+    assert _switch_rate(("FIRE",), ("GRASS",)) == behind["switch"] / (
+        behind["switch"] + behind["stay"]
+    )
+    assert _switch_rate(("GRASS",), ("FIRE",)) == ahead["switch"] / (
+        ahead["switch"] + ahead["stay"]
+    )
+
+
+def test_hidden_sample_skips_a_revealed_base_and_a_second_mega() -> None:
+    import random
+
+    from geonbubot.engine.native import _sample_hidden
+
+    picked = _sample_hidden(load_sets(), {"sableye", "charizardmega"}, 6, random.Random(0))
+    assert "sableye" not in picked
+    assert "sableyemega" not in picked
+    assert not any("mega" in species for species in picked)
+    assert len(picked) == 6
+    assert len(set(picked)) == 6
+
+
+def test_two_salts_draw_different_hidden_teams() -> None:
+    import random
+
+    from geonbubot.engine.native import _sample_hidden
+
+    one = _sample_hidden(load_sets(), set(), 5, random.Random(1))
+    two = _sample_hidden(load_sets(), set(), 5, random.Random(2))
+    assert one != two
+
+
+def test_a_presumed_switch_brings_in_the_bench() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _state, _switched_state
+
+    battle = _battle()
+    battle.active_pokemon = _mon("blissey", 100, ("normal",), ("softboiled",))
+    state = _state(poke_engine, battle, load_sets(), "", None, 1, plausible=True)
+    before = state.side_two.pokemon[0].id
+    switched = _switched_state(state, ("NORMAL",))
+    assert switched.side_two.pokemon[0].id != before
+    assert switched.side_two.attack_boost == 0
+
+
 def test_fainted_active_switches_to_the_healthy_bench() -> None:
     battle = _battle()
     picked = mcts_pick(battle, load_sets(), 150)

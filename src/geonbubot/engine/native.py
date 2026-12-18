@@ -9,14 +9,17 @@ averages.
 from __future__ import annotations
 
 import atexit
+import json
 import multiprocessing
 import random
+from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from typing import Any
 
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
-from geonbubot.data.sets import RandbatsSnapshot
+from geonbubot.data.sets import RandbatsSnapshot, pinned_snapshot_dir
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.stats import compute_stats, finalize_attack, role_spreads
 
@@ -150,6 +153,8 @@ def mcts_pick(
     prior_weight: float = 0.0,
     record: list[dict[tuple[str, bool], float]] | None = None,
     world_ms: int = 400,
+    hidden_teams: bool = False,
+    switch_prior: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -172,10 +177,20 @@ def mcts_pick(
     jobs: list[tuple[object, float]] = []
     for role, weight, salt in plans:
         try:
-            state = _state(poke_engine, battle, snapshot, implied_item, role, salt)
+            state = _state(
+                poke_engine,
+                battle,
+                snapshot,
+                implied_item,
+                role,
+                salt,
+                plausible=hidden_teams,
+            )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
         jobs.append((state, weight))
+    if switch_prior and jobs:
+        _apply_switch_prior(jobs, battle)
     if not jobs:
         return None
     totals: dict[tuple[str, bool], float] = {}
@@ -399,6 +414,7 @@ def _state(
     implied_item: str,
     role: str | None = None,
     salt: int = 0,
+    plausible: bool = False,
 ) -> object:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
@@ -423,6 +439,7 @@ def _state(
         role,
         pad=True,
         salt=salt,
+        plausible=plausible,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
@@ -452,6 +469,7 @@ def _party(
     *,
     pad: bool,
     salt: int,
+    plausible: bool = False,
 ) -> list[object]:
     """Alive Pokémon, active first.
 
@@ -500,7 +518,9 @@ def _party(
                 )
             )
     if pad:
-        _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, fainted, salt)
+        _pad_unrevealed(
+            poke_engine, snapshot, battle, members, revealed, fainted, salt, plausible=plausible
+        )
     return members[:6]
 
 
@@ -705,6 +725,226 @@ def _legal_moves(battle: object) -> set[str] | None:
     return names or None
 
 
+def _apply_switch_prior(jobs: list[tuple[object, float]], battle: object) -> None:
+    """Turn a corpus share of worlds into 'they already switched'.
+
+    The share is how often rated players voluntarily switched, split by
+    which side's types hit harder. It is a mixture weight, not a move ban.
+    """
+    our_types = _poke_types(getattr(battle, "active_pokemon", None))
+    opp_types = _poke_types(getattr(battle, "opponent_active_pokemon", None))
+    rate = _switch_rate(our_types, opp_types)
+    count = round(rate * len(jobs))
+    if count <= 0:
+        return
+    start = len(jobs) - count
+    for index in range(start, len(jobs)):
+        state, weight = jobs[index]
+        jobs[index] = (_switched_state(state, our_types), weight)
+
+
+def _switched_state(state: object, our_types: tuple[str, ...]) -> object:
+    """A copy where the bench mon that hits us hardest is active.
+
+    Boosts do not carry across the switch. Hazards on the side do.
+    The engine state is not mutable, so this builds a new one.
+    """
+    import poke_engine
+
+    side = getattr(state, "side_two", None)
+    if side is None:
+        return state
+    mons = list(getattr(side, "pokemon", []) or [])
+    if len(mons) < 2:
+        return state
+    best_at = 0
+    best = -1.0
+    for index, mon in enumerate(mons[1:], start=1):
+        if int(getattr(mon, "hp", 0) or 0) <= 0:
+            continue
+        score = _best_offense(_mon_types(mon), our_types)
+        if score > best:
+            best = score
+            best_at = index
+    if best_at <= 0:
+        return state
+    ordered = [mons[best_at], *[mon for i, mon in enumerate(mons) if i != best_at]]
+    try:
+        replacement = poke_engine.Side(
+            pokemon=ordered,
+            side_conditions=getattr(side, "side_conditions", None),
+        )
+        return poke_engine.State(
+            side_one=state.side_one,  # type: ignore[attr-defined]
+            side_two=replacement,
+            weather=getattr(state, "weather", "NONE"),
+            weather_turns_remaining=int(getattr(state, "weather_turns_remaining", 0) or 0),
+            trick_room=bool(getattr(state, "trick_room", False)),
+            trick_room_turns_remaining=int(getattr(state, "trick_room_turns_remaining", 0) or 0),
+        )
+    except (TypeError, ValueError, RuntimeError, AttributeError):
+        return state
+
+
+def _switch_rate(our_types: tuple[str, ...], opp_types: tuple[str, ...]) -> float:
+    """P(opponent switches). Buckets are from their point of view."""
+    raw = _hidden_prior().get("switch")
+    rows = raw if isinstance(raw, dict) else {}
+    ours = _best_offense(our_types, opp_types)
+    theirs = _best_offense(opp_types, our_types)
+    if ours > theirs:
+        bucket = "disadvantage"
+    elif theirs > ours:
+        bucket = "advantage"
+    else:
+        bucket = "even"
+    row = rows.get(bucket)
+    if not isinstance(row, dict):
+        return 0.0
+    switched = float(row.get("switch", 0) or 0)
+    stayed = float(row.get("stay", 0) or 0)
+    total = switched + stayed
+    if total <= 0:
+        return 0.0
+    return switched / total
+
+
+def _sample_hidden(
+    snapshot: RandbatsSnapshot,
+    revealed: set[str],
+    need: int,
+    rng: random.Random,
+) -> list[str]:
+    """Frequency-weighted species that still fit a gen 6 random team.
+
+    One per base species, one mega, and at most two of a type. The type
+    cap is dropped if the pool cannot fill the remaining slots.
+    """
+    raw_freq = _hidden_prior().get("species")
+    freq = raw_freq if isinstance(raw_freq, dict) else {}
+    taken_bases = {_base_species(species) for species in revealed}
+    mega = any("mega" in species for species in revealed)
+    type_count: Counter[str] = Counter()
+    for species in revealed:
+        type_count.update(_species_types(species))
+    pool = [
+        (species, int(weight))
+        for species, weight in freq.items()
+        if int(weight) > 0
+        and species not in revealed
+        and _base_species(species) not in taken_bases
+        and _pokedex_bases(species) is not None
+    ]
+    picked: list[str] = []
+    relaxed = False
+    guard = 0
+    while len(picked) < need and pool and guard < 800:
+        guard += 1
+        species = _weighted_pick(rng, pool)
+        if mega and "mega" in species:
+            pool = [(name, weight) for name, weight in pool if name != species]
+            continue
+        types = _species_types(species)
+        if not relaxed and any(type_count[typ] >= 2 for typ in types):
+            if guard > 400:
+                relaxed = True
+            else:
+                continue
+        picked.append(species)
+        taken_bases.add(_base_species(species))
+        if "mega" in species:
+            mega = True
+        type_count.update(types)
+        pool = [
+            (name, weight)
+            for name, weight in pool
+            if name != species and _base_species(name) not in taken_bases
+        ]
+    return picked
+
+
+def _weighted_pick(rng: random.Random, pool: list[tuple[str, int]]) -> str:
+    total = sum(weight for _name, weight in pool)
+    draw = rng.randrange(max(1, total))
+    acc = 0
+    for species, weight in pool:
+        acc += weight
+        if draw < acc:
+            return species
+    return pool[-1][0]
+
+
+def _base_species(species: str) -> str:
+    entry = _pokedex().get(species)
+    if isinstance(entry, Mapping):
+        base = normalize_name(str(entry.get("baseSpecies", "")))
+        if base:
+            return base
+    if species.endswith("mega"):
+        return species[: -len("mega")]
+    return species
+
+
+def _species_types(species: str) -> tuple[str, ...]:
+    return tuple(typ.upper() for typ in _pokedex_types(species))
+
+
+def _poke_types(pokemon: object) -> tuple[str, ...]:
+    raw = getattr(pokemon, "types", ()) or ()
+    names = [str(getattr(item, "name", item)).upper() for item in raw if item is not None]
+    if not names:
+        return ("NORMAL",)
+    return tuple(names[:2])
+
+
+def _mon_types(mon: object) -> tuple[str, ...]:
+    raw = getattr(mon, "types", ()) or ()
+    names = [str(item).upper() for item in raw if item]
+    return tuple(names[:2]) or ("NORMAL",)
+
+
+def _best_offense(atk_types: tuple[str, ...], def_types: tuple[str, ...]) -> float:
+    chart = _type_chart()
+    best = 0.0
+    for attack in atk_types:
+        mult = 1.0
+        for defend in def_types:
+            row = chart.get(defend, {})
+            mult *= float(row.get(attack, 1))
+        best = max(best, mult)
+    return best
+
+
+_HIDDEN: dict[str, Any] | None = None
+_CHART: dict[str, dict[str, float]] | None = None
+
+
+def _hidden_prior() -> dict[str, Any]:
+    """Species counts and switch counts from 2400 rated replays."""
+    global _HIDDEN
+    if _HIDDEN is not None:
+        return _HIDDEN
+    path = pinned_snapshot_dir() / "hidden-prior.json"
+    payload = json.loads(path.read_text()) if path.is_file() else {}
+    _HIDDEN = payload if isinstance(payload, dict) else {}
+    return _HIDDEN
+
+
+def _type_chart() -> dict[str, dict[str, float]]:
+    global _CHART
+    if _CHART is not None:
+        return _CHART
+    from poke_env.data import GenData
+
+    raw = GenData.from_gen(6).type_chart
+    chart: dict[str, dict[str, float]] = {}
+    for attack, row in raw.items():
+        if isinstance(row, dict):
+            chart[str(attack)] = {str(defend): float(value) for defend, value in row.items()}
+    _CHART = chart
+    return chart
+
+
 def _pad_unrevealed(
     poke_engine: object,
     snapshot: RandbatsSnapshot,
@@ -713,17 +953,31 @@ def _pad_unrevealed(
     revealed: set[str],
     fainted: int,
     salt: int,
+    plausible: bool = False,
 ) -> None:
     need = 6 - fainted - len(members)
     if need <= 0:
         return
     seed = f"{getattr(battle, 'battle_tag', '') or 'battle'}:{salt}"
+    rng = random.Random(seed)
+    if plausible:
+        for species in _sample_hidden(snapshot, revealed, need, rng):
+            if need <= 0:
+                return
+            built = _from_species(poke_engine, snapshot, species)
+            if built is None:
+                continue
+            members.append(built)
+            revealed.add(species)
+            need -= 1
+        if need <= 0:
+            return
     pool = [
         normalize_name(species_set.species)
         for species_set in snapshot.sets
         if normalize_name(species_set.species) not in revealed
     ]
-    random.Random(seed).shuffle(pool)
+    rng.shuffle(pool)
     for species in pool:
         if need <= 0:
             return
