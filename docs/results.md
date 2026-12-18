@@ -176,4 +176,20 @@ A 0.25 blend of the replay policy against this MCTS lost 39 of 40, and
 0 of 24 after switch scores were removed from the prior. One self-play
 iteration (6 games, 140 rows, train top-1 0.222) was not kept. The
 promotion gate is a Wilson lower bound above 0.5, and that iteration
-did not clear it. Foul Play was not run.
+did not clear it. Foul Play was not run in that table.
+
+## External Foul Play, 100 games
+
+Date: 2026-12-18. Foul Play was a separate process, cloned outside this
+repo and not vendored. It accepted challenges on the local server for
+`gen6randombattle` with `search-time-ms 800`, `search-parallelism 2`,
+and `search-threads 1`. Our chooser was the twelve-world MCTS at 400 ms
+per world, policy weight 0. No ties.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Foul Play | 100 | 36 | 64 | 0 | 0.360 | 0.273-0.458 |
+
+Loss tags are in `docs/weakness-reports/v0.3.0.md`. A new 60-game
+SimpleHeuristics sample with logs finished 54-6 (0.900, 0.799-0.953).
+The original 20 losses from the 180-20 run were not saved.
