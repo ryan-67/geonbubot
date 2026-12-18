@@ -230,7 +230,28 @@ were not the next change are in `docs/weakness-reports/v0.3.0.md`.
 
 The 100-0 logs were checked before the next change. They are finished
 games against the same `SimpleHeuristicsPlayer`, with no forfeits and
-no `|error|` lines. Median length is 19 turns. The claim stays.
+no `|error|` lines. Median length is 19 turns. The win count in that
+file is real. A later repeat does not support calling it a separated
+gain.
+
+## Penalty build, SimpleHeuristics repeat
+
+Date: 2026-12-18. Same penalty build, same `SimpleHeuristicsPlayer`,
+100 games, no ties. Accounts `gbotrpt` and `gopprpt`. No forfeits, no
+`|error|`. Turns ran from 10 to 71, median 19. The match took 3468
+seconds.
+
+| Sample | Games | Wins | Losses | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | --- |
+| before the penalty | 100 | 91 | 9 | 0.910 | 0.838-0.952 |
+| penalty, first sample | 100 | 100 | 0 | 1.000 | 0.963-1.000 |
+| penalty, repeat | 100 | 91 | 9 | 0.910 | 0.838-0.952 |
+
+The repeat matches the pre-penalty sample and does not overlap
+0.963-1.000. The 100-0 result is not a separated gain. The penalty
+stays. It was not a regression against Foul Play (41-59, interval
+overlapping 0.309-0.498), and this repeat is the same 91-9 rate as
+the build before the penalty.
 
 ## Setup world, reverted
 
