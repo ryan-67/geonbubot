@@ -194,6 +194,15 @@ The same Foul Play settings against 800 ms per world, still 12 worlds,
 finished 40-60 (0.400, 0.309-0.498) in 10154 seconds. The intervals
 overlap the 400 ms result, so the live budget stays 400 ms.
 
+Modeling cosmetic formes as their base species, and keeping one setup
+move in the four-move fill, then played the same Foul Play settings at
+400 ms per world: 40-60 (0.400, 0.309-0.498) in 6957 seconds. That
+interval also overlaps 0.273-0.458. The same build versus
+SimpleHeuristics was 91-9 (0.910, 0.838-0.952) on 100 games, against
+the prior 180-20 on 200 games (0.900, 0.851-0.934). The intervals
+overlap. The forme and setup-slot change stays, because Florges-Yellow
+had been modeled as Tackle. It is not a separated win-rate gain.
+
 Loss tags are in `docs/weakness-reports/v0.3.0.md`. A new 60-game
 SimpleHeuristics sample with logs finished 54-6 (0.900, 0.799-0.953).
 The original 20 losses from the 180-20 run were not saved.
