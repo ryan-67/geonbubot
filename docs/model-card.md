@@ -46,8 +46,9 @@ epochs, seed 1.
 
 Train rows are total 96,517 minus the holdout. Brier and AUC are the
 value head's P(win) on the holdout. A constant 0.5 predictor has Brier
-0.25. The live policy weight is still 0: MCTS chooses, and this file is
-mixed in only if a later measured game set promotes it.
+0.25. The live policy weight is 0. A 0.25 blend lost 39 of 40 games to
+pure MCTS, and 0 of 24 after switch scores were dropped from the prior.
+One self-play iteration on 140 MCTS-labeled rows was not kept. MCTS chooses.
 
 ## Limits
 

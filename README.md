@@ -8,8 +8,8 @@ built to get stronger from data. A belief model tracks which sets are still
 possible, search plays out sampled worlds, and small policy and value networks
 are trained on public replays and then on self-play.
 
-Status: **v0.2.0**. The live chooser is multi-world poke-engine MCTS with
-exact Gen 6 stats from the pinned sets. Local eval is in
+Status: **v0.3.0**. The live chooser is twelve-world poke-engine MCTS.
+A replay-trained policy was measured and not promoted. Local eval is in
 [docs/results.md](docs/results.md). This repository has not played the public
 ladder.
 
@@ -155,20 +155,18 @@ bash scripts/build-engine.sh
 
 ## Results
 
-200 local games each on 2026-12-17. The chooser is multi-world MCTS, at
-most 320 ms on each of up to four worlds. Earlier runs are in
+200 local games each on 2026-12-18. The chooser is twelve-world MCTS,
+400 ms on each world, policy weight 0. Earlier runs are in
 [docs/results.md](docs/results.md). The model card is
 [docs/model-card.md](docs/model-card.md).
 
 | Opponent | Games | Wins | Win rate | 95% CI | Elo vs 1000 |
 | --- | ---: | ---: | ---: | --- | ---: |
-| random-legal | 200 | 194 | 0.970 | 0.936-0.986 | 1604 |
-| max-damage | 200 | 190 | 0.950 | 0.910-0.973 | 1512 |
-| simple-heuristics | 200 | 171 | 0.855 | 0.800-0.897 | 1308 |
+| random-legal | 200 | 197 | 0.985 | 0.957-0.995 | 1727 |
+| max-damage | 200 | 195 | 0.975 | 0.943-0.989 | 1636 |
+| simple-heuristics | 200 | 180 | 0.900 | 0.851-0.934 | 1382 |
 
-The recorded win rates meet the local gates. The intervals still include
-values under 95% and 85%. No public ladder games have been played.
-Foul Play was not run.
+No public ladder games have been played. Foul Play was not run.
 
 ## Layout
 

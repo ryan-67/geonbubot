@@ -152,3 +152,28 @@ It was not an MCTS dropout count.
 No public ladder games were played. The behavior-cloning net was not
 retrained for this table. Three replay files were on disk, not the
 1,500-row corpus. The net is only the fallback when MCTS returns nothing.
+
+## Twelve-world MCTS, 200 games
+
+Date: 2026-12-18. The chooser is `poke_engine.mcts` on 12 belief worlds,
+400 ms each, on a process pool of 4 workers. Policy weight is 0. The
+process loaded `5b62e1e`. There were no ties. Elo is the logistic map
+against a 1000-rated opponent. It is not a ladder rating.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| random-legal | 200 | 197 | 3 | 0 | 0.985 | 0.957-0.995 | 1727 |
+| max-damage | 200 | 195 | 5 | 0 | 0.975 | 0.943-0.989 | 1636 |
+| simple-heuristics | 200 | 180 | 20 | 0 | 0.900 | 0.851-0.934 | 1382 |
+
+Against the four-world table above, SimpleHeuristics moved from 0.855
+(0.800-0.897) to 0.900 (0.851-0.934). The intervals overlap. Max-damage
+moved from 0.950 (0.910-0.973) to 0.975 (0.943-0.989). Those intervals
+also overlap. The recorded SimpleHeuristics rate is 0.900. The recorded
+max-damage rate is above 0.95. The max-damage interval still reaches 0.943.
+
+A 0.25 blend of the replay policy against this MCTS lost 39 of 40, and
+0 of 24 after switch scores were removed from the prior. One self-play
+iteration (6 games, 140 rows, train top-1 0.222) was not kept. The
+promotion gate is a Wilson lower bound above 0.5, and that iteration
+did not clear it. Foul Play was not run.

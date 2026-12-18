@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Changed
+
+- Twelve belief worlds are searched on a persistent process pool.
+- A policy and value net was fit on 2,400 rated replays (96,517 decisions). A 0.25 blend of that policy lost to pure MCTS, and one self-play iteration was not promoted. The live chooser remains MCTS.
+- The 200-game table is in `docs/results.md`. No public ladder games.
+
 ## [0.2.0] - 2026-12-17
 
 ### Changed
