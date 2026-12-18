@@ -47,6 +47,29 @@ class _Nums:
     spe: int
 
 
+# A setup move outside a role's four most common moves was invisible until
+# the opponent had already used it. One slot is kept for it.
+_SETUP_MOVES = frozenset(
+    {
+        "agility",
+        "bulkup",
+        "calmmind",
+        "coil",
+        "dragondance",
+        "growth",
+        "honeclaws",
+        "nastyplot",
+        "quiverdance",
+        "rockpolish",
+        "shellsmash",
+        "shiftgear",
+        "swordsdance",
+        "tailglow",
+        "workup",
+    }
+)
+
+
 _WEATHER = {
     "sun": "SUN",
     "sunnyday": "SUN",
@@ -294,7 +317,7 @@ def _role_weights(
 ) -> list[tuple[str | None, float]]:
     """The heaviest roles for the active opponent, renormalized."""
     active = getattr(battle, "opponent_active_pokemon", None)
-    species = str(getattr(active, "species", "") or "")
+    species = set_species(snapshot, getattr(active, "species", "") or "")
     if not species:
         return [(None, 1.0)]
     revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
@@ -378,7 +401,7 @@ def _party(
     revealed: set[str] = set()
     legal = _legal_moves(battle) if not pad else None
     if active is not None:
-        revealed.add(_species(getattr(active, "species", "")))
+        revealed.add(set_species(snapshot, getattr(active, "species", "")))
         members.append(
             _pokemon(
                 poke_engine,
@@ -394,7 +417,7 @@ def _party(
     fainted = 0
     if isinstance(team, dict):
         for pokemon in team.values():
-            revealed.add(_species(getattr(pokemon, "species", "")))
+            revealed.add(set_species(snapshot, getattr(pokemon, "species", "")))
             if getattr(pokemon, "fainted", False):
                 fainted += 1
                 continue
@@ -406,7 +429,9 @@ def _party(
                     pokemon,
                     snapshot,
                     "",
-                    _heaviest_role(snapshot, _species(getattr(pokemon, "species", ""))),
+                    _heaviest_role(
+                        snapshot, set_species(snapshot, getattr(pokemon, "species", ""))
+                    ),
                     allow_fainted=False,
                     fill=pad,
                     legal=None,
@@ -428,7 +453,7 @@ def _pokemon(
     fill: bool,
     legal: set[str] | None,
 ) -> object:
-    species = _species(getattr(pokemon, "species", "") or "pikachu")
+    species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
     moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
     numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
@@ -573,7 +598,7 @@ def _moves(
     if legal is not None and not found:
         return [(move, 16) for move in list(legal)[:4]] or [("struggle", 1)]
     if fill:
-        for extra in _role_move_names(snapshot, species, role):
+        for extra in _fill_order(_role_move_names(snapshot, species, role)):
             if extra in seen:
                 continue
             seen.add(extra)
@@ -792,6 +817,35 @@ def _types(pokemon: object) -> tuple[str, str]:
     if len(names) == 1:
         return (names[0], "typeless")
     return (names[0], names[1])
+
+
+def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
+    """Species id used for the pinned set.
+
+    Cosmetic formes such as Florges-Yellow are not in the snapshot. Their
+    base species is. Mega formes keep their own id.
+    """
+    ident = normalize_name(str(name)) or "pikachu"
+    if "mega" in ident or _in_sets(snapshot, ident):
+        return ident
+    entry = _pokedex().get(ident)
+    if isinstance(entry, Mapping):
+        base = normalize_name(str(entry.get("baseSpecies", "")))
+        if base and _in_sets(snapshot, base):
+            return base
+    return ident
+
+
+def _in_sets(snapshot: RandbatsSnapshot, ident: str) -> bool:
+    return any(normalize_name(species.species) == ident for species in snapshot.sets)
+
+
+def _fill_order(names: list[str]) -> list[str]:
+    """Put one setup move first so it is not dropped for a fourth attack."""
+    setup = next((name for name in names if name in _SETUP_MOVES), None)
+    if setup is None:
+        return names
+    return [setup, *[name for name in names if name != setup]]
 
 
 def engine_move_id(name: object) -> str:

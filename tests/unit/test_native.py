@@ -118,6 +118,28 @@ def test_blend_can_override_a_weak_search_score() -> None:
     assert _blend(totals, prior, 0.95)[0] == "thunderbolt"
 
 
+def test_cosmetic_forme_uses_the_base_species_set() -> None:
+    from geonbubot.engine.native import _moves, set_species
+
+    species = set_species(load_sets(), "florgesyellow")
+    assert species == "florges"
+    mon = SimpleNamespace(moves={})
+    names = [
+        name
+        for name, _pp in _moves(mon, load_sets(), species, "Bulky Setup", fill=True, legal=None)
+    ]
+    assert "calmmind" in names
+    assert "moonblast" in names
+
+
+def test_a_lower_weight_setup_move_keeps_a_slot() -> None:
+    from geonbubot.engine.native import _fill_order
+
+    ordered = _fill_order(["earthquake", "circlethrow", "rest", "sleeptalk", "bulkup"])
+    assert ordered[0] == "bulkup"
+    assert "earthquake" in ordered[:4]
+
+
 def test_process_pool_searches_two_worlds() -> None:
     from geonbubot.engine.native import WorldPool
 
