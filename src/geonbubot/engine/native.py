@@ -127,6 +127,7 @@ def mcts_pick(
     prior: dict[tuple[str, bool], float] | None = None,
     prior_weight: float = 0.0,
     record: list[dict[tuple[str, bool], float]] | None = None,
+    world_ms: int = 400,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -141,7 +142,11 @@ def mcts_pick(
     target = 1 if search_ms < 1000 else worlds
     roles = _role_weights(battle, snapshot, target)
     plans = _expand_worlds(roles, target)
-    each = 400 if pool is not None and search_ms >= 1000 else max(150, min(320, search_ms))
+    each = (
+        max(50, world_ms)
+        if pool is not None and search_ms >= 1000
+        else max(150, min(320, search_ms))
+    )
     jobs: list[tuple[object, float]] = []
     for role, weight, salt in plans:
         try:
