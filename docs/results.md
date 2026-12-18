@@ -190,6 +190,10 @@ per world, policy weight 0. No ties.
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Foul Play | 100 | 36 | 64 | 0 | 0.360 | 0.273-0.458 |
 
+The same Foul Play settings against 800 ms per world, still 12 worlds,
+finished 40-60 (0.400, 0.309-0.498) in 10154 seconds. The intervals
+overlap the 400 ms result, so the live budget stays 400 ms.
+
 Loss tags are in `docs/weakness-reports/v0.3.0.md`. A new 60-game
 SimpleHeuristics sample with logs finished 54-6 (0.900, 0.799-0.953).
 The original 20 losses from the 180-20 run were not saved.
