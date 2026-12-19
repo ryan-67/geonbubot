@@ -34,6 +34,13 @@ from geonbubot.models.net import LoadedNet, load_net, save_net
 from geonbubot.train.bc import train_policy
 from geonbubot.train.collect import collect_foul_play, collect_local
 from geonbubot.train.league import fit_league, run_league
+from geonbubot.train.learn import (
+    load_opponent_rows,
+    load_value_rows,
+    save_models,
+    train_opponent,
+    train_value,
+)
 from geonbubot.train.selfplay import run_selfplay
 
 app = typer.Typer(
@@ -262,6 +269,32 @@ def train_collect_cmd(
         typer.echo("opponent must be foul-play, heuristic, or self", err=True)
         raise typer.Exit(code=2)
     typer.echo(f"{opponent} wins {wins} finished {finished} requested {games}")
+
+
+@train_app.command("learn")
+def train_learn_cmd(
+    replay_dir: Annotated[Path, typer.Option()] = Path("data/replays"),
+    game_dir: Annotated[Path, typer.Option()] = Path("data/games"),
+    foul_play_logs: Annotated[Path, typer.Option()] = Path("data/learn/foul-play"),
+    dest: Annotated[Path, typer.Option()] = Path("data/learn"),
+) -> None:
+    """Train the opponent-category model and the value model."""
+    opponent_rows = load_opponent_rows(replay_dir, game_dir, foul_play_logs)
+    value_rows = load_value_rows(game_dir)
+    opponent, opponent_metrics = train_opponent(opponent_rows)
+    value, value_metrics = train_value(value_rows)
+    save_models(opponent, value, dest)
+    typer.echo(
+        f"opponent rows {opponent_metrics.rows} holdout {opponent_metrics.holdout_rows} "
+        f"acc {opponent_metrics.holdout_accuracy:.3f} "
+        f"baseline {opponent_metrics.baseline_accuracy:.3f}"
+    )
+    typer.echo(
+        f"value rows {value_metrics.rows} holdout {value_metrics.holdout_rows} "
+        f"auc {value_metrics.holdout_auc:.3f} brier {value_metrics.holdout_brier:.3f} "
+        f"baseline_auc {value_metrics.baseline_auc:.3f} "
+        f"baseline_brier {value_metrics.baseline_brier:.3f}"
+    )
 
 
 @train_app.command("league")
