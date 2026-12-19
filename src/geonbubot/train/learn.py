@@ -275,7 +275,7 @@ def load_value_rows(game_dir: Path) -> list[ValueRow]:
 
 
 def train_opponent(
-    rows: list[OpponentRow], *, seed: int = 0, epochs: int = 4
+    rows: list[OpponentRow], *, seed: int = 0, epochs: int = 8
 ) -> tuple[CategoryNet, OpponentMetrics]:
     """Fit the category model and score a game-level holdout."""
     train, holdout = _split(rows, seed)
@@ -289,7 +289,7 @@ def train_opponent(
 
 
 def train_value(
-    rows: list[ValueRow], *, seed: int = 0, epochs: int = 6
+    rows: list[ValueRow], *, seed: int = 0, epochs: int = 12
 ) -> tuple[ScoreNet, ValueMetrics]:
     """Fit the value model and compare it with the search score alone."""
     train, holdout = _split(rows, seed)
@@ -406,15 +406,19 @@ def _split(rows: list[_Row], seed: int) -> tuple[list[_Row], list[_Row]]:
 def _fit_category(model: CategoryNet, rows: list[OpponentRow], epochs: int, seed: int) -> None:
     torch.manual_seed(seed)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
-    loss_fn = nn.CrossEntropyLoss()
     features = torch.tensor([row.features for row in rows], dtype=torch.float32)
     labels = torch.tensor([row.label for row in rows], dtype=torch.long)
+    loss_fn = nn.CrossEntropyLoss()
     model.train()
+    order = torch.randperm(len(rows))
     for _ in range(epochs):
-        optimizer.zero_grad()
-        loss = loss_fn(model(features), labels)
-        loss.backward()
-        optimizer.step()
+        for start in range(0, len(rows), 256):
+            index = order[start : start + 256]
+            optimizer.zero_grad()
+            loss = loss_fn(model(features[index]), labels[index])
+            loss.backward()
+            optimizer.step()
+        order = torch.randperm(len(rows))
     model.eval()
 
 
@@ -429,10 +433,13 @@ def _fit_value(model: ScoreNet, rows: list[ValueRow], epochs: int, seed: int) ->
     labels = torch.tensor([1.0 if row.won else 0.0 for row in rows], dtype=torch.float32)
     model.train()
     for _ in range(epochs):
-        optimizer.zero_grad()
-        loss = loss_fn(model(features), labels)
-        loss.backward()
-        optimizer.step()
+        order = torch.randperm(len(rows))
+        for start in range(0, len(rows), 256):
+            index = order[start : start + 256]
+            optimizer.zero_grad()
+            loss = loss_fn(model(features[index]), labels[index])
+            loss.backward()
+            optimizer.step()
     model.eval()
 
 
