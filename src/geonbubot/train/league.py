@@ -449,7 +449,7 @@ def _count_value(path: Path, value: dict[str, dict[str, int]]) -> int:
         if not isinstance(decision, dict):
             continue
         action = str(decision.get("action") or "")
-        kind = "switch" if action.startswith("/switch") else "move"
+        kind = "switch" if " switch " in f" {action} " else "move"
         value[bucket][kind] += 1
         rows += 1
     return rows

@@ -309,3 +309,33 @@ That is the same 91-9 as the penalty repeat. Foul Play was not run
 for this flag. The prior does not move the weaker benchmark, and the
 hidden teams it would switch into already finished 31-69 against
 Foul Play. The flag stays off.
+
+## Visit selection, reverted
+
+`7623dd2` chose the root action with the most visits. Versus
+SimpleHeuristics, 100 games finished 95-5 (0.950, 0.888-0.978) in
+3491 seconds. Versus Foul Play, 100 games finished 37-63 (0.370,
+0.282-0.468) in 7449 seconds. Both intervals overlap the previous
+samples. The Foul Play point estimate is below 41 wins. The change
+was reverted in `454e92e`.
+
+## League cycles
+
+Two cycles of `geonbubot train league` played 4 games against Foul
+Play, 4 against SimpleHeuristics, 4 against the same bot, and 8
+head-to-head games with the heal correction on. Neither cycle was
+promoted. The head-to-head Wilson lower bound stayed below 0.5.
+
+| Cycle | Foul Play | SimpleHeuristics | Self | Head to head |
+| --- | --- | --- | --- | --- |
+| 1 | 1/4, 0.046-0.699 | 4/4, 0.510-1.000 | 3/4, 0.301-0.954 | 3/8, 0.137-0.694 |
+| 2 | 2/4, 0.150-0.850 | 3/4, 0.301-0.954 | 2/4, 0.150-0.850 | 4/8, 0.215-0.785 |
+
+The first fit, before those games, counted 147835 opponent actions
+from 2400 cached replays and the saved Foul Play logs, including 6063
+setup clicks and 48900 switches. After both cycles, 40 local records
+held 1423 decisions. Switch share was 167/841 (0.199) in records our
+side won and 152/582 (0.261) in records our side lost. Those records
+include both players in the self games and the head-to-head games, so
+24 wins and 16 losses is not a win rate. No promoted bot was measured
+over 100 games.

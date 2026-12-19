@@ -62,3 +62,12 @@ They have not been used to fit an opponent model of Foul Play's
 switches and setup clicks, or a value model of our own Foul Play
 games. The behavior-cloning blend that was tried earlier lost 39 of
 40, so a learned score cannot replace the search choice.
+
+## League
+
+Two short cycles did not promote a new bot. Head to head, the heal
+correction won 3 of 8 and then 4 of 8. The Wilson lower bounds were
+0.137 and 0.215. Across 1423 recorded decisions, switches were 0.199
+of decisions in won records and 0.261 in lost records. The sample is
+the 40 local records from those cycles, including both sides of the
+mirror games. It is not a Foul Play benchmark.
