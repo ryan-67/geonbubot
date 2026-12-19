@@ -57,6 +57,7 @@ class GeonbuPlayer(Player):
         search_ms: int = 3000,
         pace_s: float = 0.0,
         record_dir: Path | None = Path("data/games"),
+        pool_workers: int | None = None,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -64,7 +65,9 @@ class GeonbuPlayer(Player):
         self.net = net
         self.search_ms = search_ms
         self.pace_s = pace_s
-        self.worlds = WorldPool() if engine_available() and search_ms > 0 else None
+        self.worlds = (
+            WorldPool(workers=pool_workers) if engine_available() and search_ms > 0 else None
+        )
         self.policy_weight = 0.0
         self.world_ms = 400
         self.hidden_teams = False
@@ -78,6 +81,7 @@ class GeonbuPlayer(Player):
         self._pending: dict[str, list[dict[str, object]]] = {}
         self.value_weight = 0.0
         self.learn = False
+        self.record_opponent = ""
 
     async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         # Search runs off the event loop. A second request for the same
@@ -138,7 +142,8 @@ class GeonbuPlayer(Player):
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
-                self._note_decision(battle, order, record, visits)
+                memory_state = _public_state(battle, self.snapshot, self._memory_for(battle))
+                self._note_decision(battle, order, record, visits, memory_state)
                 return order
         tactic = tactic_choice(battle)
         if tactic is not None:
@@ -159,7 +164,7 @@ class GeonbuPlayer(Player):
         )
         self.traces.append((state, tuple(actions), choice.index, choice.scores))
         order = _order_for(self, battle, actions[choice.index])
-        self._note_decision(battle, order, record, visits)
+        self._note_decision(battle, order, record, visits, state)
         return order
 
     def _note_decision(
@@ -168,17 +173,21 @@ class GeonbuPlayer(Player):
         order: BattleOrder,
         scores: list[dict[tuple[str, bool], float]],
         visits: list[dict[tuple[str, bool], int]],
+        state: PublicState | None = None,
     ) -> None:
         if self.record_dir is None:
             return
         tag = str(getattr(battle, "battle_tag", "") or "")
         request = getattr(battle, "last_request", {}) or {}
+        plain = _plain_scores(scores[0]) if scores else {}
         row: dict[str, object] = {
             "turn": int(getattr(battle, "turn", 0) or 0),
             "request": scrub_request(request) if isinstance(request, dict) else {},
             "action": str(getattr(order, "message", "") or ""),
-            "scores": _plain_scores(scores[0]) if scores else {},
+            "scores": plain,
             "visits": _plain_visits(visits[0]) if visits else {},
+            "search_score": max(plain.values()) if plain else None,
+            "features": state_vector(state) if state is not None else [],
         }
         self._pending.setdefault(tag, []).append(row)
 
@@ -201,6 +210,8 @@ class GeonbuPlayer(Player):
             {
                 "battle": tag,
                 "won": won,
+                "opponent": self.record_opponent,
+                "side": str(getattr(battle, "player_role", "") or ""),
                 "decisions": decisions,
                 "protocol": protocol,
             },

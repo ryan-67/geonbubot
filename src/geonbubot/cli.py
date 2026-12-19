@@ -32,6 +32,7 @@ from geonbubot.formats import BATTLE_FORMAT
 from geonbubot.ladder.session import play_ladder
 from geonbubot.models.net import LoadedNet, load_net, save_net
 from geonbubot.train.bc import train_policy
+from geonbubot.train.collect import collect_foul_play, collect_local
 from geonbubot.train.league import fit_league, run_league
 from geonbubot.train.selfplay import run_selfplay
 
@@ -225,6 +226,42 @@ def train_bc(
         f"brier {stats.holdout_brier:.3f} auc {stats.holdout_auc:.3f}"
     )
     typer.echo(f"wrote {weights}")
+
+
+@train_app.command("collect")
+def train_collect_cmd(
+    opponent: Annotated[str, typer.Option()] = "foul-play",
+    games: Annotated[int, typer.Option(min=1, max=400)] = 20,
+    workers: Annotated[int, typer.Option(min=1, max=2)] = 2,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    foul_play_dir: Annotated[Path, typer.Option()] = Path("/tmp/foul-play"),
+    foul_play_python: Annotated[Path, typer.Option()] = Path("/tmp/fp-venv/bin/python"),
+    log_dir: Annotated[Path, typer.Option()] = Path("data/learn/foul-play"),
+    record_dir: Annotated[Path, typer.Option()] = Path("data/games"),
+) -> None:
+    """Play local games and save training records."""
+    url = _local_websocket(websocket)
+    if opponent == "foul-play":
+        wins, finished = collect_foul_play(
+            games=games,
+            workers=workers,
+            websocket_url=url,
+            foul_play_dir=foul_play_dir,
+            foul_play_python=foul_play_python,
+            log_dir=log_dir,
+            record_dir=record_dir,
+        )
+    elif opponent in {"heuristic", "self"}:
+        wins, finished = collect_local(
+            games=games,
+            opponent=opponent,
+            websocket_url=url,
+            record_dir=record_dir,
+        )
+    else:
+        typer.echo("opponent must be foul-play, heuristic, or self", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"{opponent} wins {wins} finished {finished} requested {games}")
 
 
 @train_app.command("league")
