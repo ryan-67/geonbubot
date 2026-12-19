@@ -11,7 +11,9 @@ import math
 from collections.abc import Mapping
 from pathlib import Path
 from threading import Lock
+from typing import cast
 
+import torch
 from poke_env.battle import AbstractBattle
 from poke_env.player import BattleOrder, Player
 
@@ -42,6 +44,7 @@ from geonbubot.models.features import (
 from geonbubot.models.net import LoadedNet, score_actions
 from geonbubot.search.duct import search
 from geonbubot.search.worlds import sample_worlds
+from geonbubot.train.learn import CategoryNet, ScoreNet
 
 _BOOST_KEYS = ("atk", "def", "spa", "spd", "spe")
 
@@ -82,6 +85,8 @@ class GeonbuPlayer(Player):
         self.value_weight = 0.0
         self.learn = False
         self.record_opponent = ""
+        self._opponent_net: object | None = None
+        self._value_net: object | None = None
 
     async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         # Search runs off the event loop. A second request for the same
@@ -134,11 +139,12 @@ class GeonbuPlayer(Player):
             hidden_teams=self.hidden_teams,
             switch_prior=self.switch_prior,
             visits_record=visits,
+            setup_weight=self._setup_weight(battle, memory),
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
         if picked is not None and self.learn and record:
-            picked = _learn_correction(picked, record[0])
+            picked = _value_correction(self, battle, memory, picked, record[0])
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
@@ -216,6 +222,30 @@ class GeonbuPlayer(Player):
                 "protocol": protocol,
             },
         )
+
+    def _setup_weight(self, battle: AbstractBattle, memory: BattleMemory) -> float:
+        if not self.learn:
+            return 0.0
+        loaded = self._load_opponent()
+        if loaded is None:
+            return 0.0
+        model = cast(CategoryNet, loaded)
+        state = _public_state(battle, self.snapshot, memory)
+        features = torch.tensor([state_vector(state)], dtype=torch.float32)
+        with torch.no_grad():
+            probs = torch.softmax(model(features), dim=1)[0]
+        return float(probs[3].item())
+
+    def _load_opponent(self) -> object | None:
+        if self._opponent_net is None:
+            path = Path("data/learn/opponent.pt")
+            if not path.is_file():
+                return None
+            model = CategoryNet()
+            model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+            model.eval()
+            self._opponent_net = model
+        return self._opponent_net
 
     def _memory_for(self, battle: AbstractBattle) -> BattleMemory:
         tag = str(getattr(battle, "battle_tag", "") or id(battle))
@@ -414,45 +444,49 @@ def _net_prior(
     return prior
 
 
-_PASSIVE = {
-    "recover",
-    "roost",
-    "softboiled",
-    "slackoff",
-    "synthesis",
-    "moonlight",
-    "morningsun",
-    "wish",
-    "rest",
-    "protect",
-    "substitute",
-}
-
-
-def _learn_correction(
-    picked: tuple[str, bool], scores: dict[tuple[str, bool], float]
+def _value_correction(
+    player: GeonbuPlayer,
+    battle: AbstractBattle,
+    memory: BattleMemory,
+    picked: tuple[str, bool],
+    scores: dict[tuple[str, bool], float],
 ) -> tuple[str, bool]:
-    """If search picked a heal or a switch, take a close attack instead.
-
-    The margin is 0.03 on the averaged search score. A larger gap stays
-    with the search. This is a correction, not a replacement of the search.
-    """
-    name, mega = picked
-    if not mega and name not in _PASSIVE:
+    """Among close root scores, keep the action with the higher value estimate."""
+    if len(scores) < 2:
         return picked
-    picked_score = scores.get(picked)
-    if picked_score is None:
+    ranked = sorted(scores, key=lambda key: scores[key], reverse=True)
+    best_score = scores[ranked[0]]
+    close = [key for key in ranked if best_score - scores[key] <= 0.03]
+    if len(close) < 2:
         return picked
+    loaded = _load_value(player)
+    if loaded is None:
+        return picked
+    model = cast(ScoreNet, loaded)
+    state = _public_state(battle, player.snapshot, memory)
+    features = state_vector(state)
     best = picked
-    best_score = picked_score
-    for key, score in scores.items():
-        move, _mega = key
-        if move in _PASSIVE:
-            continue
-        if picked_score - score <= 0.03 and score > best_score:
+    best_value = float("-inf")
+    for key in close:
+        row = torch.tensor([[*features, scores[key]]], dtype=torch.float32)
+        with torch.no_grad():
+            value = float(torch.sigmoid(model(row))[0].item())
+        if value > best_value:
             best = key
-            best_score = score
+            best_value = value
     return best
+
+
+def _load_value(player: GeonbuPlayer) -> object | None:
+    if player._value_net is None:
+        path = Path("data/learn/value.pt")
+        if not path.is_file():
+            return None
+        model = ScoreNet()
+        model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+        model.eval()
+        player._value_net = model
+    return player._value_net
 
 
 def _plain_scores(scores: dict[tuple[str, bool], float]) -> dict[str, float]:

@@ -162,6 +162,7 @@ def mcts_pick(
     hidden_teams: bool = False,
     switch_prior: bool = False,
     visits_record: list[dict[tuple[str, bool], int]] | None = None,
+    setup_weight: float = 0.0,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -231,6 +232,11 @@ def mcts_pick(
     if visits_record is not None:
         visits_record.append(dict(visit_totals))
     totals = _penalize_passive(totals, theirs)
+    if setup_weight > 0:
+        totals = {
+            key: value - 0.05 * setup_weight if key[0] in _PASSIVE else value
+            for key, value in totals.items()
+        }
     if prior and 0.0 < prior_weight < 1.0:
         return _blend(totals, prior, prior_weight)
     return max(totals, key=lambda key: totals[key])
