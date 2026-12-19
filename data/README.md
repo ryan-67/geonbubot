@@ -37,6 +37,15 @@ does not go backward.
 
 Do not commit `data/replays/`. Do not redistribute raw replays.
 
+## Local games
+
+From this version, each finished local game writes `data/games/<hash>.json`.
+The file keeps our request, the public protocol with names hashed, the chosen
+action, search scores and visits, and the outcome. Older logs that never
+stored the request cannot be backfilled. `data/games/` and `data/learn/` are
+gitignored. `geonbubot train league` fits counts from those files, the replay
+cache, and optional Foul Play HTML logs.
+
 ## Probe
 
 `geonbubot probe-replays` counts recent public replays by rating from search

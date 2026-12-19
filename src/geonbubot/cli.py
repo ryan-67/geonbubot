@@ -32,6 +32,7 @@ from geonbubot.formats import BATTLE_FORMAT
 from geonbubot.ladder.session import play_ladder
 from geonbubot.models.net import LoadedNet, load_net, save_net
 from geonbubot.train.bc import train_policy
+from geonbubot.train.league import fit_league, run_league
 from geonbubot.train.selfplay import run_selfplay
 
 app = typer.Typer(
@@ -224,6 +225,55 @@ def train_bc(
         f"brier {stats.holdout_brier:.3f} auc {stats.holdout_auc:.3f}"
     )
     typer.echo(f"wrote {weights}")
+
+
+@train_app.command("league")
+def train_league_cmd(
+    replay_dir: Annotated[Path, typer.Option()] = Path("data/replays"),
+    game_dir: Annotated[Path, typer.Option()] = Path("data/games"),
+    foul_play_logs: Annotated[Path | None, typer.Option()] = None,
+    dest: Annotated[Path, typer.Option()] = Path("data/learn"),
+    iterations: Annotated[int, typer.Option(min=0, max=10)] = 0,
+    games: Annotated[int, typer.Option(min=1, max=40)] = 4,
+    compare_games: Annotated[int, typer.Option(min=1, max=40)] = 8,
+    websocket: Annotated[str | None, typer.Option()] = None,
+    foul_play_dir: Annotated[Path, typer.Option()] = Path("/tmp/foul-play"),
+    foul_play_python: Annotated[Path, typer.Option()] = Path("/tmp/fp-venv/bin/python"),
+) -> None:
+    """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion."""
+    logs = foul_play_logs if foul_play_logs is not None else Path("data/learn/foul-play")
+    if iterations <= 0:
+        report = fit_league(
+            replay_dir=replay_dir,
+            game_dir=game_dir,
+            foul_play_logs=logs if logs.is_dir() else foul_play_logs,
+            dest=dest,
+        )
+        typer.echo(
+            f"opponent_rows {report.opponent_rows} setup_rows {report.setup_rows} "
+            f"switch_rows {report.switch_rows} value_rows {report.value_rows}"
+        )
+        return
+    cycles = run_league(
+        iterations=iterations,
+        games=games,
+        compare_games=compare_games,
+        websocket_url=_local_websocket(websocket),
+        replay_dir=replay_dir,
+        game_dir=game_dir,
+        foul_play_logs=logs,
+        dest=dest,
+        foul_play_dir=foul_play_dir,
+        foul_play_python=foul_play_python,
+    )
+    for cycle in cycles:
+        typer.echo(
+            f"iter {cycle.iteration} fp {cycle.foul_play_wins}/{cycle.foul_play_games} "
+            f"sh {cycle.heuristic_wins}/{cycle.heuristic_games} "
+            f"self {cycle.self_wins}/{cycle.self_games} "
+            f"head {cycle.head_wins}/{cycle.head_games} promoted {cycle.promoted} "
+            f"opponent_rows {cycle.fit.opponent_rows} value_rows {cycle.fit.value_rows}"
+        )
 
 
 @train_app.command("selfplay")

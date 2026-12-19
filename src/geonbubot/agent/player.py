@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Mapping
+from pathlib import Path
 from threading import Lock
 
 from poke_env.battle import AbstractBattle
@@ -26,6 +27,7 @@ from geonbubot.belief.observe import (
     sync_book,
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
+from geonbubot.data.records import scrub_protocol, scrub_request, write_record
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.native import WorldPool, mcts_pick
@@ -54,6 +56,7 @@ class GeonbuPlayer(Player):
         net: LoadedNet | None = None,
         search_ms: int = 3000,
         pace_s: float = 0.0,
+        record_dir: Path | None = Path("data/games"),
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -71,6 +74,10 @@ class GeonbuPlayer(Player):
         self._last_key: tuple[object, ...] | None = None
         self._last_order: BattleOrder | None = None
         self._memories: dict[str, BattleMemory] = {}
+        self.record_dir = record_dir
+        self._pending: dict[str, list[dict[str, object]]] = {}
+        self.value_weight = 0.0
+        self.learn = False
 
     async def choose_move(self, battle: AbstractBattle) -> BattleOrder:
         # Search runs off the event loop. A second request for the same
@@ -103,6 +110,7 @@ class GeonbuPlayer(Player):
         # MCTS on a state with computed stats. Tactics only if that returns
         # nothing, which is the drop-out path.
         record: list[dict[tuple[str, bool], float]] = []
+        visits: list[dict[tuple[str, bool], int]] = []
         prior = (
             _net_prior(self, battle, actions, memory)
             if self.net is not None and self.policy_weight > 0
@@ -121,12 +129,16 @@ class GeonbuPlayer(Player):
             world_ms=self.world_ms,
             hidden_teams=self.hidden_teams,
             switch_prior=self.switch_prior,
+            visits_record=visits,
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
+        if picked is not None and self.learn and record:
+            picked = _learn_correction(picked, record[0])
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
+                self._note_decision(battle, order, record, visits)
                 return order
         tactic = tactic_choice(battle)
         if tactic is not None:
@@ -146,7 +158,53 @@ class GeonbuPlayer(Player):
             search_ms=self.search_ms,
         )
         self.traces.append((state, tuple(actions), choice.index, choice.scores))
-        return _order_for(self, battle, actions[choice.index])
+        order = _order_for(self, battle, actions[choice.index])
+        self._note_decision(battle, order, record, visits)
+        return order
+
+    def _note_decision(
+        self,
+        battle: AbstractBattle,
+        order: BattleOrder,
+        scores: list[dict[tuple[str, bool], float]],
+        visits: list[dict[tuple[str, bool], int]],
+    ) -> None:
+        if self.record_dir is None:
+            return
+        tag = str(getattr(battle, "battle_tag", "") or "")
+        request = getattr(battle, "last_request", {}) or {}
+        row: dict[str, object] = {
+            "turn": int(getattr(battle, "turn", 0) or 0),
+            "request": scrub_request(request) if isinstance(request, dict) else {},
+            "action": str(getattr(order, "message", "") or ""),
+            "scores": _plain_scores(scores[0]) if scores else {},
+            "visits": _plain_visits(visits[0]) if visits else {},
+        }
+        self._pending.setdefault(tag, []).append(row)
+
+    def _battle_finished_callback(self, battle: AbstractBattle) -> None:
+        if self.record_dir is None:
+            return
+        tag = str(getattr(battle, "battle_tag", "") or "")
+        decisions = self._pending.pop(tag, [])
+        protocol = ""
+        builder = getattr(battle, "_build_replay_html", None)
+        if callable(builder):
+            html = str(builder())
+            start = html.find("|player|")
+            end = html.find("</script>", start)
+            if start >= 0 and end > start:
+                protocol = scrub_protocol(html[start:end])
+        won = getattr(battle, "won", None)
+        write_record(
+            self.record_dir,
+            {
+                "battle": tag,
+                "won": won,
+                "decisions": decisions,
+                "protocol": protocol,
+            },
+        )
 
     def _memory_for(self, battle: AbstractBattle) -> BattleMemory:
         tag = str(getattr(battle, "battle_tag", "") or id(battle))
@@ -343,6 +401,55 @@ def _net_prior(
         prior[(normalize_name(action.name), False)] = weights[cursor] / scale
         cursor += 1
     return prior
+
+
+_PASSIVE = {
+    "recover",
+    "roost",
+    "softboiled",
+    "slackoff",
+    "synthesis",
+    "moonlight",
+    "morningsun",
+    "wish",
+    "rest",
+    "protect",
+    "substitute",
+}
+
+
+def _learn_correction(
+    picked: tuple[str, bool], scores: dict[tuple[str, bool], float]
+) -> tuple[str, bool]:
+    """If search picked a heal or a switch, take a close attack instead.
+
+    The margin is 0.03 on the averaged search score. A larger gap stays
+    with the search. This is a correction, not a replacement of the search.
+    """
+    name, mega = picked
+    if not mega and name not in _PASSIVE:
+        return picked
+    picked_score = scores.get(picked)
+    if picked_score is None:
+        return picked
+    best = picked
+    best_score = picked_score
+    for key, score in scores.items():
+        move, _mega = key
+        if move in _PASSIVE:
+            continue
+        if picked_score - score <= 0.03 and score > best_score:
+            best = key
+            best_score = score
+    return best
+
+
+def _plain_scores(scores: dict[tuple[str, bool], float]) -> dict[str, float]:
+    return {f"{name}:{'mega' if mega else 'move'}": score for (name, mega), score in scores.items()}
+
+
+def _plain_visits(visits: dict[tuple[str, bool], int]) -> dict[str, int]:
+    return {f"{name}:{'mega' if mega else 'move'}": count for (name, mega), count in visits.items()}
 
 
 def _trace_mcts(

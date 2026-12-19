@@ -131,7 +131,13 @@ class WorldPool:
 
     def search(
         self, blobs: list[str], duration_ms: int
-    ) -> list[tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]]:
+    ) -> list[
+        tuple[
+            dict[tuple[str, bool], float],
+            dict[tuple[str, bool], float],
+            dict[tuple[str, bool], int],
+        ]
+    ]:
         """Run one MCTS per blob. A failed world contributes empty score maps."""
         if not blobs:
             return []
@@ -155,6 +161,7 @@ def mcts_pick(
     world_ms: int = 400,
     hidden_teams: bool = False,
     switch_prior: bool = False,
+    visits_record: list[dict[tuple[str, bool], int]] | None = None,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -195,6 +202,7 @@ def mcts_pick(
         return None
     totals: dict[tuple[str, bool], float] = {}
     theirs: dict[tuple[str, bool], float] = {}
+    visit_totals: dict[tuple[str, bool], int] = {}
     mass = 0.0
     if pool is not None and len(jobs) > 1:
         blobs: list[str] = []
@@ -206,16 +214,22 @@ def mcts_pick(
                 continue
             weights.append(weight)
         pairs = pool.search(blobs, each)
-        for (scores, opponent), weight in zip(pairs, weights, strict=True):
+        for (scores, opponent, visits), weight in zip(pairs, weights, strict=True):
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
+            for key, count in visits.items():
+                visit_totals[key] = visit_totals.get(key, 0) + count
     else:
         for state, weight in jobs:
-            scores, opponent = _search_one(poke_engine, state, each)
+            scores, opponent, visits = _search_one(poke_engine, state, each)
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
+            for key, count in visits.items():
+                visit_totals[key] = visit_totals.get(key, 0) + count
     if mass <= 0 or not totals:
         return None
     if record is not None:
         record.append(dict(totals))
+    if visits_record is not None:
+        visits_record.append(dict(visit_totals))
     totals = _penalize_passive(totals, theirs)
     if prior and 0.0 < prior_weight < 1.0:
         return _blend(totals, prior, prior_weight)
@@ -327,31 +341,40 @@ def _init_worker() -> None:
 
 def _search_blob(
     blob: str, duration_ms: int
-) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
+) -> tuple[
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], int],
+]:
     engine = _ENGINE
     if engine is None:
         _init_worker()
         engine = _ENGINE
     if engine is None:
-        return {}, {}
+        return {}, {}, {}
     try:
         state = engine.State.from_string(blob)  # type: ignore[attr-defined]
     except (TypeError, ValueError, RuntimeError, AttributeError):
-        return {}, {}
+        return {}, {}, {}
     return _search_one(engine, state, duration_ms)
 
 
 def _search_one(
     poke_engine: object, state: object, duration_ms: int
-) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
+) -> tuple[
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], int],
+]:
     try:
         result = poke_engine.mcts(state, int(duration_ms), 0, 1)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
         # A Rust panic is a BaseException. Letting it escape hangs the battle.
-        return {}, {}
-    return _read_side(getattr(result, "s1", [])), _read_side(getattr(result, "s2", []))
+        return {}, {}, {}
+    rows = getattr(result, "s1", [])
+    return _read_side(rows), _read_side(getattr(result, "s2", [])), _read_visits(rows)
 
 
 def _read_side(rows: object) -> dict[tuple[str, bool], float]:
@@ -370,23 +393,44 @@ def _read_side(rows: object) -> dict[tuple[str, bool], float]:
     return scores
 
 
+def _read_visits(rows: object) -> dict[tuple[str, bool], int]:
+    visits_by_move: dict[tuple[str, bool], int] = {}
+    if not isinstance(rows, list):
+        return visits_by_move
+    for row in rows:
+        visits = int(getattr(row, "visits", 0) or 0)
+        if visits <= 0:
+            continue
+        choice = str(getattr(row, "move_choice", "") or "")
+        if not choice or choice.lower() == "no move":
+            continue
+        key = split_choice(choice)
+        visits_by_move[key] = visits_by_move.get(key, 0) + visits
+    return visits_by_move
+
+
 def _scores_from(
     future: object, timeout: float | None = None
-) -> tuple[dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
+) -> tuple[
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], float],
+    dict[tuple[str, bool], int],
+]:
     try:
         scores = future.result(timeout=timeout)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
-        return {}, {}
+        return {}, {}, {}
     if (
         isinstance(scores, tuple)
-        and len(scores) == 2
+        and len(scores) == 3
         and isinstance(scores[0], dict)
         and isinstance(scores[1], dict)
+        and isinstance(scores[2], dict)
     ):
         return scores
-    return {}, {}
+    return {}, {}, {}
 
 
 def _role_weights(

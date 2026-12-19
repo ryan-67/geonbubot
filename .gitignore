@@ -37,5 +37,7 @@ node_modules/
 data/cache/
 data/replays/
 data/ladder/
+data/games/
+data/learn/
 data/sets/*.json
 !data/README.md
