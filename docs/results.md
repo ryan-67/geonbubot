@@ -293,3 +293,19 @@ games. Rated players switched on 13901 of 34678 disadvantage turns
 (0.401), 15604 of 62963 even turns (0.248), and 6579 of 34357
 advantage turns (0.191). Disadvantage means the opponent's active is
 hit harder by our types than we are by theirs.
+
+## Switch prior, not kept
+
+The prior alone, on the random pads, played 100 games against
+SimpleHeuristics. Hidden teams stayed off. No ties. The logs had no
+forfeits and no `|error|`. Turns ran from 11 to 82, median 19. The
+match took 3531 seconds.
+
+| Opponent | Games | Wins | Losses | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | --- |
+| SimpleHeuristics | 100 | 91 | 9 | 0.910 | 0.838-0.952 |
+
+That is the same 91-9 as the penalty repeat. Foul Play was not run
+for this flag. The prior does not move the weaker benchmark, and the
+hidden teams it would switch into already finished 31-69 against
+Foul Play. The flag stays off.
