@@ -122,6 +122,7 @@ class GeonbuPlayer(Player):
         # nothing, which is the drop-out path.
         record: list[dict[tuple[str, bool], float]] = []
         visits: list[dict[tuple[str, bool], int]] = []
+        opponent_scores: list[dict[tuple[str, bool], float]] = []
         prior = (
             _net_prior(self, battle, actions, memory)
             if self.net is not None and self.policy_weight > 0
@@ -142,6 +143,7 @@ class GeonbuPlayer(Player):
             switch_prior=self.switch_prior,
             visits_record=visits,
             setup_weight=self._setup_weight(battle, memory),
+            opponent_record=opponent_scores,
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
@@ -151,7 +153,7 @@ class GeonbuPlayer(Player):
             order = _order_for_pick(self, battle, picked[0], picked[1])
             if order is not None:
                 memory_state = _public_state(battle, self.snapshot, self._memory_for(battle))
-                self._note_decision(battle, order, record, visits, memory_state)
+                self._note_decision(battle, order, record, visits, memory_state, opponent_scores)
                 return order
         tactic = tactic_choice(battle)
         if tactic is not None:
@@ -172,7 +174,7 @@ class GeonbuPlayer(Player):
         )
         self.traces.append((state, tuple(actions), choice.index, choice.scores))
         order = _order_for(self, battle, actions[choice.index])
-        self._note_decision(battle, order, record, visits, state)
+        self._note_decision(battle, order, record, visits, state, opponent_scores)
         return order
 
     def _note_decision(
@@ -182,6 +184,7 @@ class GeonbuPlayer(Player):
         scores: list[dict[tuple[str, bool], float]],
         visits: list[dict[tuple[str, bool], int]],
         state: PublicState | None = None,
+        opponent_scores: list[dict[tuple[str, bool], float]] | None = None,
     ) -> None:
         if self.record_dir is None:
             return
@@ -196,6 +199,7 @@ class GeonbuPlayer(Player):
             "visits": _plain_visits(visits[0]) if visits else {},
             "search_score": max(plain.values()) if plain else None,
             "features": state_vector(state) if state is not None else [],
+            "opponent_scores": _plain_scores(opponent_scores[0]) if opponent_scores else {},
         }
         self._pending.setdefault(tag, []).append(row)
 

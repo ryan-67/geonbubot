@@ -163,6 +163,7 @@ def mcts_pick(
     switch_prior: bool = False,
     visits_record: list[dict[tuple[str, bool], int]] | None = None,
     setup_weight: float = 0.0,
+    opponent_record: list[dict[tuple[str, bool], float]] | None = None,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -231,6 +232,8 @@ def mcts_pick(
         record.append(dict(totals))
     if visits_record is not None:
         visits_record.append(dict(visit_totals))
+    if opponent_record is not None:
+        opponent_record.append(dict(theirs))
     totals = _penalize_passive(totals, theirs)
     if setup_weight > 0:
         totals = {
