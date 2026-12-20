@@ -153,6 +153,11 @@ def opponent_rows_from_log(log: str, game: str, sides: set[str]) -> list[Opponen
     hp = {"p1": 1.0, "p2": 1.0}
     remaining = {"p1": 6, "p2": 6}
     seen: dict[str, set[str]] = {"p1": set(), "p2": set()}
+    boosts = {"p1": [0.0] * 5, "p2": [0.0] * 5}
+    status = {"p1": "", "p2": ""}
+    rocks = {"p1": False, "p2": False}
+    spikes = {"p1": 0, "p2": 0}
+    weather = ""
     turn = 1
     rows: list[OpponentRow] = []
     for raw in log.splitlines():
@@ -173,12 +178,24 @@ def opponent_rows_from_log(log: str, game: str, sides: set[str]) -> list[Opponen
                     OpponentRow(
                         game,
                         active[side],
-                        _features(active, hp, remaining, turn, side),
+                        _features(
+                            active,
+                            hp,
+                            remaining,
+                            turn,
+                            side,
+                            boosts,
+                            status,
+                            rocks,
+                            spikes,
+                            weather,
+                        ),
                         CATEGORIES.index(category_of("", revealed=revealed, switched=True)),
                     )
                 )
             active[side] = species
             seen[side].add(species)
+            boosts[side] = [0.0] * 5
             fraction = _fraction(parts[4] if len(parts) > 4 else "")
             if fraction is not None:
                 hp[side] = fraction
@@ -190,7 +207,18 @@ def opponent_rows_from_log(log: str, game: str, sides: set[str]) -> list[Opponen
                 OpponentRow(
                     game,
                     active[side],
-                    _features(active, hp, remaining, turn, side),
+                    _features(
+                        active,
+                        hp,
+                        remaining,
+                        turn,
+                        side,
+                        boosts,
+                        status,
+                        rocks,
+                        spikes,
+                        weather,
+                    ),
                     CATEGORIES.index(category_of(parts[3], revealed=False, switched=False)),
                 )
             )
@@ -199,6 +227,39 @@ def opponent_rows_from_log(log: str, game: str, sides: set[str]) -> list[Opponen
             fraction = _fraction(parts[3])
             if side in hp and fraction is not None:
                 hp[side] = fraction
+        elif kind in {"-boost", "-unboost"} and len(parts) > 4:
+            side = parts[2][:2]
+            stat = parts[3]
+            if side in boosts and stat in {"atk", "def", "spa", "spd", "spe"}:
+                index = ("atk", "def", "spa", "spd", "spe").index(stat)
+                try:
+                    amount = float(parts[4])
+                except ValueError:
+                    amount = 0.0
+                if kind == "-unboost":
+                    amount = -amount
+                boosts[side][index] = max(-6.0, min(6.0, boosts[side][index] + amount))
+        elif kind == "-clearboost" and len(parts) > 2:
+            side = parts[2][:2]
+            if side in boosts:
+                boosts[side] = [0.0] * 5
+        elif kind == "-status" and len(parts) > 3:
+            side = parts[2][:2]
+            if side in status:
+                status[side] = parts[3]
+        elif kind == "-curestatus" and len(parts) > 2:
+            side = parts[2][:2]
+            if side in status:
+                status[side] = ""
+        elif kind in {"-sidestart", "-sideend"} and len(parts) > 3:
+            side = parts[2][:2]
+            text = parts[3].casefold()
+            if side in rocks and "stealth rock" in text:
+                rocks[side] = kind == "-sidestart"
+            if side in spikes and "spikes" in text:
+                spikes[side] = 1 if kind == "-sidestart" else 0
+        elif kind == "-weather" and len(parts) > 2:
+            weather = "" if parts[2].casefold() in {"none", ""} else parts[2]
         elif kind == "faint" and len(parts) > 2:
             side = parts[2][:2]
             if side in remaining:
@@ -324,28 +385,39 @@ def _features(
     remaining: dict[str, int],
     turn: int,
     side: str,
+    boosts: dict[str, list[float]],
+    status: dict[str, str],
+    rocks: dict[str, bool],
+    spikes: dict[str, int],
+    weather: str,
 ) -> tuple[float, ...]:
-    other = "p2" if side == "p1" else "p1"
+    """Features from the observer's side. ``side`` is the acting opponent."""
+    observer = "p2" if side == "p1" else "p1"
     state = blank_state()
     filled = state.__class__(
-        our_hp=hp[side],
-        opp_hp=hp[other],
+        our_hp=hp[observer],
+        opp_hp=hp[side],
         turn=turn,
-        our_remaining=remaining[side] or 1,
-        opp_remaining=remaining[other] or 1,
-        our_boosts=state.our_boosts,
-        opp_boosts=state.opp_boosts,
-        our_status="",
-        opp_status="",
-        our_rocks=False,
-        opp_rocks=False,
-        our_spikes=0,
-        opp_spikes=0,
-        weather="",
-        our_species=active[side] or "pikachu",
-        opp_species=active[other] or "pikachu",
+        our_remaining=remaining[observer] or 1,
+        opp_remaining=remaining[side] or 1,
+        our_boosts=_boost_tuple(boosts[observer]),
+        opp_boosts=_boost_tuple(boosts[side]),
+        our_status=status[observer],
+        opp_status=status[side],
+        our_rocks=rocks[observer],
+        opp_rocks=rocks[side],
+        our_spikes=spikes[observer],
+        opp_spikes=spikes[side],
+        weather=weather,
+        our_species=active[observer] or "pikachu",
+        opp_species=active[side] or "pikachu",
     )
     return tuple(state_vector(filled))
+
+
+def _boost_tuple(values: list[float]) -> tuple[float, float, float, float, float]:
+    padded = (values + [0.0] * 5)[:5]
+    return (padded[0], padded[1], padded[2], padded[3], padded[4])
 
 
 def _fraction(text: str) -> float | None:
