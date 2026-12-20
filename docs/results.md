@@ -339,3 +339,10 @@ side won and 152/582 (0.261) in records our side lost. Those records
 include both players in the self games and the head-to-head games, so
 24 wins and 16 losses is not a win rate. No promoted bot was measured
 over 100 games.
+
+## Learned challenger, not promoted
+
+The later collection and the 100-game gates are in
+`docs/analysis/learning.md`. The challenger won 44 of 100 against the
+champion (0.440, 0.347-0.538) and 37 of 100 against Foul Play
+(0.370, 0.282-0.468). It was not promoted.
