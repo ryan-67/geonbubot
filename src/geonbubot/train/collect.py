@@ -153,6 +153,7 @@ async def _challenge_loop(
                 await asyncio.wait_for(player.send_challenges(opponent, 1), timeout=_TIMEOUT_S)
             except TimeoutError:
                 print(f"stuck {opponent} game {index}", flush=True)
+                await _stop_stuck(player)
                 continue
             if int(player.n_finished_battles) > before:
                 finished += 1
@@ -194,6 +195,8 @@ async def _collect_local(
                 await asyncio.wait_for(agent.battle_against(other, n_battles=1), timeout=_TIMEOUT_S)
             except TimeoutError:
                 print(f"stuck {opponent} game {index}", flush=True)
+                await _stop_stuck(agent)
+                await _stop_stuck(other)
                 continue
             if int(agent.n_finished_battles) > before:
                 finished += 1
@@ -207,6 +210,21 @@ async def _collect_local(
         await agent.ps_client.stop_listening()  # type: ignore[no-untyped-call]
         await other.ps_client.stop_listening()  # type: ignore[no-untyped-call]
     return wins, finished
+
+
+async def _stop_stuck(player: object) -> None:
+    """Forfeit unfinished battles so a timed-out game does not keep running."""
+    battles = getattr(player, "battles", {})
+    client = getattr(player, "ps_client", None)
+    if client is None or not isinstance(battles, dict):
+        return
+    for battle in list(battles.values()):
+        if getattr(battle, "finished", False):
+            continue
+        tag = str(getattr(battle, "battle_tag", "") or "")
+        if tag:
+            await client.send_message("/forfeit", tag)
+    await asyncio.sleep(2)
 
 
 def _player(websocket_url: str, record_dir: Path, opponent: str, workers: int) -> GeonbuPlayer:

@@ -84,6 +84,8 @@ class GeonbuPlayer(Player):
         self._pending: dict[str, list[dict[str, object]]] = {}
         self.value_weight = 0.0
         self.learn = False
+        self.learn_setup = False
+        self.learn_value = False
         self.record_opponent = ""
         self._opponent_net: object | None = None
         self._value_net: object | None = None
@@ -143,7 +145,7 @@ class GeonbuPlayer(Player):
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
-        if picked is not None and self.learn and record:
+        if picked is not None and (self.learn or self.learn_value) and record:
             picked = _value_correction(self, battle, memory, picked, record[0])
         if picked is not None:
             order = _order_for_pick(self, battle, picked[0], picked[1])
@@ -224,7 +226,7 @@ class GeonbuPlayer(Player):
         )
 
     def _setup_weight(self, battle: AbstractBattle, memory: BattleMemory) -> float:
-        if not self.learn:
+        if not (self.learn or self.learn_setup):
             return 0.0
         loaded = self._load_opponent()
         if loaded is None:

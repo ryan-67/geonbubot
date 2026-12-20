@@ -24,8 +24,10 @@ def test_request_drops_the_side_name() -> None:
 
 
 def test_record_file_uses_a_hash(tmp_path: Path) -> None:
-    path = write_record(tmp_path, {"battle": "battle-gen6randombattle-1", "won": True})
-    assert path.name == f"{record_id('battle-gen6randombattle-1')}.json"
+    path = write_record(
+        tmp_path, {"battle": "battle-gen6randombattle-1", "won": True, "side": "p1"}
+    )
+    assert path.name == f"{record_id('battle-gen6randombattle-1')}-p1.json"
     assert "battle-gen6randombattle-1" not in path.name
 
 

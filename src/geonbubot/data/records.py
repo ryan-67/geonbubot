@@ -61,6 +61,7 @@ def write_record(directory: Path, payload: dict[str, Any]) -> Path:
     """Write one finished game. ``payload`` must already be scrubbed."""
     directory.mkdir(parents=True, exist_ok=True)
     tag = str(payload.get("battle", ""))
-    path = directory / f"{record_id(tag)}.json"
+    side = str(payload.get("side") or "side")
+    path = directory / f"{record_id(tag)}-{side}.json"
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
