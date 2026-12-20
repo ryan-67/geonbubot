@@ -142,11 +142,15 @@ class GeonbuPlayer(Player):
             hidden_teams=self.hidden_teams,
             switch_prior=self.switch_prior,
             visits_record=visits,
-            setup_weight=self._setup_weight(battle, memory),
+            setup_weight=0.0,
             opponent_record=opponent_scores,
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
+        if picked is not None and self.learn_setup and record and opponent_scores:
+            picked = _setup_disagreement(
+                self, battle, memory, picked, record[0], opponent_scores[0]
+            )
         if picked is not None and (self.learn or self.learn_value) and record:
             picked = _value_correction(self, battle, memory, picked, record[0])
         if picked is not None:
@@ -229,9 +233,7 @@ class GeonbuPlayer(Player):
             },
         )
 
-    def _setup_weight(self, battle: AbstractBattle, memory: BattleMemory) -> float:
-        if not (self.learn or self.learn_setup):
-            return 0.0
+    def _setup_probability(self, battle: AbstractBattle, memory: BattleMemory) -> float:
         loaded = self._load_opponent()
         if loaded is None:
             return 0.0
@@ -448,6 +450,64 @@ def _net_prior(
         prior[(normalize_name(action.name), False)] = weights[cursor] / scale
         cursor += 1
     return prior
+
+
+_SETUP_MOVES = {
+    "swordsdance",
+    "dragondance",
+    "nastyplot",
+    "calmmind",
+    "quiverdance",
+    "shellsmash",
+    "bulkup",
+    "coil",
+    "agility",
+    "rockpolish",
+    "tailglow",
+    "bellydrum",
+    "shiftgear",
+    "honeclaws",
+    "workup",
+    "growth",
+}
+_PASSIVE_MOVES = _SETUP_MOVES | {
+    "recover",
+    "roost",
+    "softboiled",
+    "slackoff",
+    "synthesis",
+    "moonlight",
+    "morningsun",
+    "wish",
+    "rest",
+    "protect",
+    "healorder",
+    "milkdrink",
+}
+
+
+def _setup_disagreement(
+    player: GeonbuPlayer,
+    battle: AbstractBattle,
+    memory: BattleMemory,
+    picked: tuple[str, bool],
+    scores: dict[tuple[str, bool], float],
+    opponent: dict[tuple[str, bool], float],
+) -> tuple[str, bool]:
+    """Penalize a passive pick only when search missed a likely setup."""
+    if not opponent or picked[0] not in _PASSIVE_MOVES:
+        return picked
+    search_top = max(opponent, key=lambda key: opponent[key])
+    if search_top[0] in _SETUP_MOVES:
+        return picked
+    probability = player._setup_probability(battle, memory)
+    if probability < 0.20:
+        return picked
+    adjusted = {
+        key: value - 0.05 * probability if key[0] in _PASSIVE_MOVES else value
+        for key, value in scores.items()
+    }
+    return max(adjusted, key=lambda key: adjusted[key])
 
 
 def _value_correction(
