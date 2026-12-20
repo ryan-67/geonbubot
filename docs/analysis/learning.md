@@ -57,9 +57,61 @@ head-to-head lower bound is below 0.5, so the gate failed. The Foul
 Play interval overlaps the champion's earlier 41-59 sample
 (0.319-0.508). The challenger was not promoted.
 
+## Ablations
+
+Each variant kept the other adjustment off. Both finished 54-46
+against the champion, so both also played 100 games against Foul Play.
+Neither head-to-head lower bound is above 0.5. Nothing was promoted.
+
+| Variant | Head to head | Foul Play |
+| --- | --- | --- |
+| Setup scaling only | 54-46, 0.443-0.634 | 43-57, 0.337-0.528 |
+| Value tiebreak only | 54-46, 0.443-0.634 | 29-71, 0.210-0.385 |
+
+All four matches had no ties, no forfeits, and no `|error|` lines.
+The setup Foul Play interval overlaps the champion's earlier 41-59
+sample (0.319-0.508). The value Foul Play interval also overlaps that
+sample, and its point estimate is lower.
+
+## What the saved choices show
+
+The first combined match saved only the champion's side. Both players
+wrote the same hashed filename, so the challenger records were
+overwritten. Those 100 champion records have 56 wins. On 3729 champion
+decisions with features, the value tiebreak would have changed 78
+choices. Games with such a change: champion won 12 of 22. Games with
+no such change: champion won 44 of 78. A setup replay on the raw
+scores, which are stored before the existing penalty, changed 165 of
+3729 champion choices. That replay is not the live adjustment.
+
+The later ablations kept both sides. The champion left the raw search
+argmax on 927 of 3861 decisions in the setup match and 959 of 3571 in
+the value match. The setup variant left it on 976 of 3851. The value
+variant left it on 871 of 3549. In 2503 close value positions, the
+value model never preferred an action other than the raw top score.
+
+## Bugs checked
+
+The opponent model was trained on features from the acting side's
+perspective, with boosts and hazards left at zero. Live setup scaling
+queries it with our full public features. On 60 sampled decisions,
+swapping the perspective changed the setup probability by 0.045 on
+average. Live setup probability averaged 0.056 and never exceeded
+0.246, so the extra penalty stayed below 0.013.
+
+The value model was trained on the same live feature vector that play
+records. That path matches. Category index 3 is setup, and the saved
+protocols contain setup, heal, hazard, attack, and both switch labels.
+
+The collector timeout now forfeits an unfinished battle. The earlier
+self-play stall is the reason.
+
 ## Next step
 
-The value model beat the search score on this holdout, and the
-opponent model beat species frequency, but the combined adjustment
-lost the head-to-head. The next cycle should keep the models and
-change only one adjustment at a time, then repeat the 100-game gates.
+Keep both models as analysis tools. Do not use the value tiebreak in
+play: it never changed the raw top action, and the value-only Foul
+Play match was 29-71. The next learned change should fix the opponent
+model's perspective and missing boosts, then use it only where Foul
+Play's observed action disagrees with the search. Passive choices,
+allowed setup, unrevealed switches, and late hazards are the gaps that
+comparison should measure.

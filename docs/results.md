@@ -346,3 +346,7 @@ The later collection and the 100-game gates are in
 `docs/analysis/learning.md`. The challenger won 44 of 100 against the
 champion (0.440, 0.347-0.538) and 37 of 100 against Foul Play
 (0.370, 0.282-0.468). It was not promoted.
+
+Setup scaling alone won 54 of 100 against the champion and 43 of 100
+against Foul Play. The value tiebreak alone won 54 of 100 against the
+champion and 29 of 100 against Foul Play. Neither was promoted.
