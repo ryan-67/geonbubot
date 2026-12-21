@@ -150,6 +150,26 @@ max-damage (0.990, 0.964-0.997) and 177 of 200 against
 SimpleHeuristics (0.885, 0.833-0.922). No public ladder game was
 played, because the account password was not in the environment.
 
+## Close hazard, not promoted
+
+On the 241 champion Foul Play records, our first hazard had median
+turn 6 in both wins and losses. Foul Play's first hazard had median
+turn 7 in our wins and turn 4 in our losses. Before we had set a
+hazard, a hazard was in the search scores on 193 decisions and chosen
+5 times. 108 of those hazards were within 0.03 of the best score.
+
+A challenger that takes such a close hazard finished 59-41 against
+the champion (0.590, 0.492-0.681) in 10736 seconds, and 36-64 against
+Foul Play (0.360, 0.273-0.458) in 10006 seconds. No ties, no
+forfeits, no inactivity losses. The head-to-head lower bound is below
+0.5, so the preference stays off.
+
+## Search time
+
+The current champion at 800 ms per world was stopped after 31 Foul
+Play games with 5 wins (0.161, 0.071-0.326). The live budget stays
+400 ms. An older 800 ms sample on an earlier build was 40-60.
+
 ## Switches already in the search
 
 On the 40 diagnostic Foul Play games, 173 opponent switches were to

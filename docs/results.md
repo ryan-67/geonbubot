@@ -377,3 +377,12 @@ A challenger used replay-frequency hidden teams and searched some
 worlds after the opponent switched. Head to head it finished 40-60
 (0.400, 0.309-0.498) in 11038 seconds. Foul Play was not run. The
 flags stay off.
+
+## Close hazard, not promoted
+
+A challenger that takes a hazard within 0.03 of the best search score
+finished 59-41 against the champion (0.492-0.681) and 36-64 against
+Foul Play (0.273-0.458). It was not promoted.
+
+The current champion at 800 ms per world was stopped at 5 wins in 31
+Foul Play games (0.071-0.326). The budget stays 400 ms.
