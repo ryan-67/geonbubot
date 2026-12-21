@@ -356,3 +356,17 @@ finished 50-50 against the champion (0.404-0.596) and 47-53 against
 Foul Play (0.375-0.567). It was not promoted. A later unrevealed-switch
 penalty was stopped at 25 wins in 78 Foul Play games (0.227-0.430)
 and reverted.
+
+## Current champion, local gates
+
+Date: 2026-12-21. The champion with learning off played 200 games
+against max-damage and 200 against SimpleHeuristics. No ties.
+
+| Opponent | Games | Wins | Losses | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | --- |
+| max-damage | 200 | 198 | 2 | 0.990 | 0.964-0.997 |
+| simple-heuristics | 200 | 177 | 23 | 0.885 | 0.833-0.922 |
+
+Both measured rates meet 95% and 85%. The SimpleHeuristics interval
+still includes values under 0.85. No public ladder game was played:
+the account password was not in the environment.

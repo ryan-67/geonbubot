@@ -144,3 +144,8 @@ The disagreement rule is not the champion. The blind penalty was
 worse and is gone. Search still predicts a stay on most unrevealed
 switches, so the next strength change has to put those switches into
 the search itself rather than only penalizing our passive moves.
+
+The current champion then played the local gates: 198 of 200 against
+max-damage (0.990, 0.964-0.997) and 177 of 200 against
+SimpleHeuristics (0.885, 0.833-0.922). No public ladder game was
+played, because the account password was not in the environment.
