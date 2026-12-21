@@ -370,3 +370,10 @@ against max-damage and 200 against SimpleHeuristics. No ties.
 Both measured rates meet 95% and 85%. The SimpleHeuristics interval
 still includes values under 0.85. No public ladder game was played:
 the account password was not in the environment.
+
+## Hidden teams and switch prior, not kept
+
+A challenger used replay-frequency hidden teams and searched some
+worlds after the opponent switched. Head to head it finished 40-60
+(0.400, 0.309-0.498) in 11038 seconds. Foul Play was not run. The
+flags stay off.

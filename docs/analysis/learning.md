@@ -149,3 +149,18 @@ The current champion then played the local gates: 198 of 200 against
 max-damage (0.990, 0.964-0.997) and 177 of 200 against
 SimpleHeuristics (0.885, 0.833-0.922). No public ladder game was
 played, because the account password was not in the environment.
+
+## Switches already in the search
+
+On the 40 diagnostic Foul Play games, 173 opponent switches were to
+an unrevealed Pokémon. The search scores already contained a switch
+on 169 of those turns. The top line was a switch on 26. The missing
+piece was the ranking, not the absence of a switch action.
+
+A challenger filled unrevealed slots from replay species frequencies
+and searched a share of worlds after the opponent had switched to the
+bench mon that hits us hardest. Head to head it finished 40-60
+(0.400, 0.309-0.498) in 11038 seconds. No ties, no forfeits, no
+`|error|` lines. The interval is entirely below 0.5, so Foul Play was
+not run and the flags stay off. The champion's local gates above
+still stand.
