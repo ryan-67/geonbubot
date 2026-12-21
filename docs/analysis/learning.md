@@ -106,12 +106,41 @@ protocols contain setup, heal, hazard, attack, and both switch labels.
 The collector timeout now forfeits an unfinished battle. The earlier
 self-play stall is the reason.
 
+## Corrected opponent model
+
+Training features now use the observer's side, with boosts, status,
+hazards, and weather. On 7591 live decisions from the 201 Foul Play
+records, the previous model's setup probability averaged 0.052 and
+maxed at 0.288. Three decisions were above 0.25. After the retrain,
+the same decisions averaged 0.087 and maxed at 0.523. 350 decisions
+were above 0.25. Holdout accuracy was 0.639 against a species
+frequency baseline of 0.569, on 37573 holdout rows from 187166.
+
+On 40 diagnostic Foul Play games, the champion won 21. The search's
+top opponent category disagreed with Foul Play's action on 599 of
+1390 paired turns. Foul Play switched on 347 of those turns, and the
+search's top line was a switch on 122. Foul Play set up on 79 turns,
+and the search missed 58. The corrected model's switch argmax caught
+16 of 386 switches. A setup probability of at least 0.20 caught 27 of
+81 setups and also fired on 144 of 1426 other turns.
+
+The disagreement rule uses that 0.20 cutoff only when the search's
+top opponent action is not setup and our pick is passive. Head to
+head it finished 50-50 (0.500, 0.404-0.596). Against Foul Play it
+finished 47-53 (0.470, 0.375-0.567). Both matches had no ties, no
+forfeits, and no `|error|` lines. The head-to-head lower bound is
+below 0.5, so the rule was not promoted.
+
+## Blind switch penalty, stopped
+
+A passive penalty when the opponent still had unrevealed Pokémon and
+the search's top line was not a switch was measured against Foul Play.
+After 78 games it had 25 wins (0.321, 0.227-0.430). The sample was
+stopped and the change was reverted. It is not a 100-game result.
+
 ## Next step
 
-Keep both models as analysis tools. Do not use the value tiebreak in
-play: it never changed the raw top action, and the value-only Foul
-Play match was 29-71. The next learned change should fix the opponent
-model's perspective and missing boosts, then use it only where Foul
-Play's observed action disagrees with the search. Passive choices,
-allowed setup, unrevealed switches, and late hazards are the gaps that
-comparison should measure.
+The disagreement rule is not the champion. The blind penalty was
+worse and is gone. Search still predicts a stay on most unrevealed
+switches, so the next strength change has to put those switches into
+the search itself rather than only penalizing our passive moves.

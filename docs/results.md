@@ -350,3 +350,9 @@ champion (0.440, 0.347-0.538) and 37 of 100 against Foul Play
 Setup scaling alone won 54 of 100 against the champion and 43 of 100
 against Foul Play. The value tiebreak alone won 54 of 100 against the
 champion and 29 of 100 against Foul Play. Neither was promoted.
+
+The corrected opponent model, used only on a setup disagreement,
+finished 50-50 against the champion (0.404-0.596) and 47-53 against
+Foul Play (0.375-0.567). It was not promoted. A later unrevealed-switch
+penalty was stopped at 25 wins in 78 Foul Play games (0.227-0.430)
+and reverted.
