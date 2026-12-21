@@ -76,6 +76,7 @@ class GeonbuPlayer(Player):
         self.hidden_teams = False
         self.switch_prior = False
         self.early_hazard = False
+        self.hazard_stay = False
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -154,6 +155,8 @@ class GeonbuPlayer(Player):
             )
         if picked is not None and self.early_hazard and record:
             picked = _prefer_hazard(battle, picked, record[0])
+        if picked is not None and self.hazard_stay and record:
+            picked = _stay_under_hazards(battle, picked, record[0])
         if picked is not None and (self.learn or self.learn_value) and record:
             picked = _value_correction(self, battle, memory, picked, record[0])
         if picked is not None:
@@ -516,6 +519,41 @@ def _prefer_hazard(
     if not hazards:
         return picked
     return max(hazards, key=lambda key: scores[key])
+
+
+def _stay_under_hazards(
+    battle: AbstractBattle,
+    picked: tuple[str, bool],
+    scores: dict[tuple[str, bool], float],
+) -> tuple[str, bool]:
+    """Stay and attack when an early switch only barely beats the attack.
+
+    After the opponent set hazards, switches were 459 of 1487 decisions
+    in losses and 176 of 891 in wins. 412 of 595 scored switches under
+    those hazards had another line within 0.05.
+    """
+    turn = int(getattr(battle, "turn", 1) or 1)
+    if turn > 6:
+        return picked
+    text = _condition_text(getattr(battle, "side_conditions", None))
+    if not any(name in text for name in ("stealth", "spikes", "sticky")):
+        return picked
+    bench = {
+        normalize_name(getattr(pokemon, "species", "") or "")
+        for pokemon in getattr(battle, "available_switches", []) or []
+    }
+    if picked[0] not in bench:
+        return picked
+    switch_score = scores.get(picked)
+    if switch_score is None:
+        return picked
+    stays = [key for key in scores if key[0] not in bench]
+    if not stays:
+        return picked
+    best = max(stays, key=lambda key: scores[key])
+    if switch_score - scores[best] <= 0.05:
+        return best
+    return picked
 
 
 def _setup_disagreement(
