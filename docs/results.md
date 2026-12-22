@@ -386,3 +386,10 @@ Foul Play (0.273-0.458). It was not promoted.
 
 The current champion at 800 ms per world was stopped at 5 wins in 31
 Foul Play games (0.071-0.326). The budget stays 400 ms.
+
+## Early hazard stay, not promoted
+
+A challenger that stays when an early switch is within 0.05 of an
+attack, after the opponent has set hazards, finished 46-54 against the
+champion (0.366-0.557) and 31-69 against Foul Play (0.228-0.406). It
+was not promoted.

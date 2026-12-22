@@ -164,6 +164,18 @@ Foul Play (0.360, 0.273-0.458) in 10006 seconds. No ties, no
 forfeits, no inactivity losses. The head-to-head lower bound is below
 0.5, so the preference stays off.
 
+## Early hazard stay, not promoted
+
+After the opponent set hazards, switches were 176 of 891 decisions in
+wins and 459 of 1487 in losses. On scored decisions while those hazards
+were up, 412 of 595 switches had another line within 0.05.
+
+A challenger that stays and attacks when such a switch is within 0.05,
+and the turn is 6 or earlier, finished 46-54 against the champion
+(0.460, 0.366-0.557) in 11603 seconds, and 31-69 against Foul Play
+(0.310, 0.228-0.406) in 9902 seconds. No ties, no forfeits, no
+`|error|` lines. It was not promoted.
+
 ## Search time
 
 The current champion at 800 ms per world was stopped after 31 Foul
