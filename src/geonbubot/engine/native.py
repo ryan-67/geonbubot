@@ -1215,7 +1215,8 @@ def _sleep_turns(pokemon: object) -> int:
     """poke-engine sleep clock. 0 means the mon just fell asleep."""
     if _status(pokemon) != "SLEEP":
         return 0
-    return min(7, _status_counter(pokemon))
+    # poke-engine wakes at 3. A clock of 4 panics MCTS with NonFinite.
+    return min(3, _status_counter(pokemon))
 
 
 def _rest_turns(pokemon: object) -> int:

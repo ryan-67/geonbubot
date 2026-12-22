@@ -128,6 +128,11 @@ def test_status_clocks_copy_sleep_and_toxic_counters() -> None:
     assert state.side_one.pokemon[0].rest_turns == 0
     assert state.side_two.side_conditions.toxic_count == 3
 
+    battle.active_pokemon.status_counter = 4
+    capped = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
+    assert capped.side_one.pokemon[0].sleep_turns == 3
+    poke_engine.mcts(capped, 40, 0, 1)
+
 
 def test_encore_locks_the_last_move_slot() -> None:
     import poke_engine
