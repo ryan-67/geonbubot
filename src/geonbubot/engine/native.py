@@ -164,6 +164,7 @@ def mcts_pick(
     visits_record: list[dict[tuple[str, bool], int]] | None = None,
     setup_weight: float = 0.0,
     opponent_record: list[dict[tuple[str, bool], float]] | None = None,
+    status_clocks: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -194,6 +195,7 @@ def mcts_pick(
                 role,
                 salt,
                 plausible=hidden_teams,
+                status_clocks=status_clocks,
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
@@ -468,6 +470,7 @@ def _state(
     role: str | None = None,
     salt: int = 0,
     plausible: bool = False,
+    status_clocks: bool = False,
 ) -> object:
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
@@ -481,6 +484,7 @@ def _state(
         None,
         pad=False,
         salt=salt,
+        status_clocks=status_clocks,
     )
     side_two = _party(
         poke_engine,
@@ -493,15 +497,26 @@ def _state(
         pad=True,
         salt=salt,
         plausible=plausible,
+        status_clocks=status_clocks,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
     trick, trick_turns = _trick_room(getattr(battle, "fields", None))
     weather, weather_turns = _weather(getattr(battle, "weather", ""))
     state = poke_engine.State(  # type: ignore[attr-defined]
-        side_one=_side(poke_engine, side_one, ours, getattr(battle, "side_conditions", None)),
+        side_one=_side(
+            poke_engine,
+            side_one,
+            ours,
+            getattr(battle, "side_conditions", None),
+            status_clocks=status_clocks,
+        ),
         side_two=_side(
-            poke_engine, side_two, theirs, getattr(battle, "opponent_side_conditions", None)
+            poke_engine,
+            side_two,
+            theirs,
+            getattr(battle, "opponent_side_conditions", None),
+            status_clocks=status_clocks,
         ),
         weather=weather,
         weather_turns_remaining=weather_turns,
@@ -523,6 +538,7 @@ def _party(
     pad: bool,
     salt: int,
     plausible: bool = False,
+    status_clocks: bool = False,
 ) -> list[object]:
     """Alive Pokémon, active first.
 
@@ -545,6 +561,7 @@ def _party(
                 allow_fainted=True,
                 fill=pad,
                 legal=legal,
+                status_clocks=status_clocks,
             )
         )
     fainted = 0
@@ -568,6 +585,7 @@ def _party(
                     allow_fainted=False,
                     fill=pad,
                     legal=None,
+                    status_clocks=status_clocks,
                 )
             )
     if pad:
@@ -587,6 +605,7 @@ def _pokemon(
     allow_fainted: bool,
     fill: bool,
     legal: set[str] | None,
+    status_clocks: bool = False,
 ) -> object:
     species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
     moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
@@ -617,6 +636,8 @@ def _pokemon(
         special_defense=numbers.spd,
         speed=numbers.spe,
         status=_status(pokemon),
+        sleep_turns=_sleep_turns(pokemon) if status_clocks else 0,
+        rest_turns=_rest_turns(pokemon) if status_clocks else 0,
         mega_evolved="mega" in species,
         moves=[
             poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
@@ -669,6 +690,7 @@ def _side(
     pokemon: list[object],
     active: object,
     conditions: object,
+    status_clocks: bool = False,
 ) -> object:
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
@@ -693,6 +715,7 @@ def _side(
             spikes=spikes,
             sticky_web=web,
             toxic_spikes=toxic_spikes,
+            toxic_count=_toxic_count(active) if status_clocks else 0,
             reflect=_flag(conditions, "reflect"),
             light_screen=_flag(conditions, "lightscreen"),
             tailwind=_flag(conditions, "tailwind"),
@@ -1176,6 +1199,45 @@ def _status(pokemon: object) -> str:
         return "NONE"
     key = normalize_name(str(getattr(status, "name", status)))
     return _STATUS.get(key, "NONE")
+
+
+def _status_counter(pokemon: object) -> int:
+    raw = getattr(pokemon, "status_counter", None)
+    if raw is None:
+        raw = getattr(pokemon, "_status_counter", 0)
+    try:
+        return max(0, int(raw or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _sleep_turns(pokemon: object) -> int:
+    """poke-engine sleep clock. 0 means the mon just fell asleep."""
+    if _status(pokemon) != "SLEEP":
+        return 0
+    return min(7, _status_counter(pokemon))
+
+
+def _rest_turns(pokemon: object) -> int:
+    """Rest sleep lasts two turns. 0 when this sleep is not Rest."""
+    if _status(pokemon) != "SLEEP":
+        return 0
+    last = getattr(pokemon, "last_move", None)
+    if normalize_name(getattr(last, "id", "") or "") != "rest":
+        return 0
+    slept = _status_counter(pokemon)
+    if slept <= 0:
+        return 2
+    if slept == 1:
+        return 1
+    return 0
+
+
+def _toxic_count(pokemon: object) -> int:
+    """Side toxic clock. Showdown resets it when the active switches."""
+    if pokemon is None or _status(pokemon) != "TOXIC":
+        return 0
+    return min(15, _status_counter(pokemon))
 
 
 def _types(pokemon: object) -> tuple[str, str]:

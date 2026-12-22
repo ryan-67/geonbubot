@@ -79,6 +79,7 @@ class GeonbuPlayer(Player):
         self.early_hazard = False
         self.hazard_stay = False
         self.safe_switch = False
+        self.status_clocks = False
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -148,6 +149,7 @@ class GeonbuPlayer(Player):
             visits_record=visits,
             setup_weight=0.0,
             opponent_record=opponent_scores,
+            status_clocks=self.status_clocks,
         )
         if record:
             _trace_mcts(self, battle, actions, record[0], memory)
