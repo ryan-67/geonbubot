@@ -393,3 +393,10 @@ A challenger that stays when an early switch is within 0.05 of an
 attack, after the opponent has set hazards, finished 46-54 against the
 champion (0.366-0.557) and 31-69 against Foul Play (0.228-0.406). It
 was not promoted.
+
+## Safer switch under hazards, not promoted
+
+A challenger that, when hazards are up, replaces a switch with a close
+switch of lower entry cost finished 52-48 against the champion
+(0.423-0.615) and 38-62 against Foul Play (0.291-0.478). It was not
+promoted.

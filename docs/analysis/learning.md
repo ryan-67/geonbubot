@@ -176,6 +176,23 @@ and the turn is 6 or earlier, finished 46-54 against the champion
 (0.310, 0.228-0.406) in 9902 seconds. No ties, no forfeits, no
 `|error|` lines. It was not promoted.
 
+## Safer switch under hazards, not promoted
+
+On the 241 champion Foul Play records, 398 of our switches happened
+after the opponent had used Stealth Rock. 86 of those switches were
+into a Rock weakness, 251 were neutral, and 61 resisted Rock. Rock-weak
+switches were 26 of 99 in wins and 60 of 299 in losses. On 595 scored
+switches while hazards were up, the chosen switch was not the top
+search score on 7.
+
+A challenger that, when hazards are up and at least two switches are
+within 0.05 of the best switch score, takes the close switch with the
+lower entry cost, finished 52-48 against the champion (0.520,
+0.423-0.615) in 11265 seconds, and 38-62 against Foul Play (0.380,
+0.291-0.478) in 11134 seconds. No ties, no forfeits, no `|error|`
+lines. The head-to-head lower bound is below 0.5, so the preference
+stays off.
+
 ## Search time
 
 The current champion at 800 ms per world was stopped after 31 Foul
