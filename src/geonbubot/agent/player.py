@@ -40,6 +40,7 @@ from geonbubot.models.features import (
     action_vector,
     move_option,
     state_vector,
+    type_effectiveness,
 )
 from geonbubot.models.net import LoadedNet, score_actions
 from geonbubot.search.duct import search
@@ -77,6 +78,7 @@ class GeonbuPlayer(Player):
         self.switch_prior = False
         self.early_hazard = False
         self.hazard_stay = False
+        self.safe_switch = False
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
@@ -157,6 +159,8 @@ class GeonbuPlayer(Player):
             picked = _prefer_hazard(battle, picked, record[0])
         if picked is not None and self.hazard_stay and record:
             picked = _stay_under_hazards(battle, picked, record[0])
+        if picked is not None and self.safe_switch and record:
+            picked = _safer_switch(battle, picked, record[0])
         if picked is not None and (self.learn or self.learn_value) and record:
             picked = _value_correction(self, battle, memory, picked, record[0])
         if picked is not None:
@@ -554,6 +558,49 @@ def _stay_under_hazards(
     if switch_score - scores[best] <= 0.05:
         return best
     return picked
+
+
+def _safer_switch(
+    battle: AbstractBattle,
+    picked: tuple[str, bool],
+    scores: dict[tuple[str, bool], float],
+) -> tuple[str, bool]:
+    """When hazards are up, take a close switch that enters for less damage."""
+    text = _condition_text(getattr(battle, "side_conditions", None))
+    if not any(name in text for name in ("stealth", "spikes", "sticky")):
+        return picked
+    bench = {
+        normalize_name(getattr(pokemon, "species", "") or ""): pokemon
+        for pokemon in getattr(battle, "available_switches", []) or []
+    }
+    if picked[0] not in bench:
+        return picked
+    switch_scores = [scores[key] for key in scores if key[0] in bench and key in scores]
+    if not switch_scores:
+        return picked
+    best_score = max(switch_scores)
+    close = [key for key in scores if key[0] in bench and best_score - scores[key] <= 0.05]
+    if len(close) < 2:
+        return picked
+    return min(
+        close,
+        key=lambda key: (_entry_cost(bench[key[0]], text), -scores[key]),
+    )
+
+
+def _entry_cost(pokemon: object, text: str) -> float:
+    types = tuple(name.upper() for name in _type_names(pokemon))
+    flying = "FLYING" in types
+    ability = normalize_name(str(getattr(pokemon, "ability", "") or ""))
+    grounded = not flying and ability != "levitate"
+    cost = 0.0
+    if "stealth" in text:
+        cost += type_effectiveness("ROCK", types)
+    if grounded and "spikes" in text:
+        cost += 1.0
+    if grounded and "sticky" in text:
+        cost += 0.5
+    return cost
 
 
 def _setup_disagreement(
