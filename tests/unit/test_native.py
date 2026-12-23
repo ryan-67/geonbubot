@@ -257,6 +257,253 @@ def test_fainted_active_switches_to_the_healthy_bench() -> None:
     assert picked[1] is False
 
 
+def test_weather_upkeep_is_not_treated_as_turns_remaining() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _weather
+
+    battle = _battle()
+    battle.turn = 8
+    battle.weather = {"SANDSTORM": 7}
+    battle.replay_log = "\n".join(
+        [
+            "|turn|6",
+            "|-weather|Sandstorm|[from] ability: Sand Stream|[of] p2a: Hippowdon",
+            "|-weather|Sandstorm|[upkeep]",
+            "|turn|7",
+            "|-weather|Sandstorm|[upkeep]",
+            "|turn|8",
+        ]
+    )
+    assert _weather(battle) == ("SAND", 3)
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert str(state.weather).lower() == "sand"
+    assert state.weather_turns_remaining == 3
+
+
+def test_weather_before_turn_one_keeps_the_full_duration() -> None:
+    from geonbubot.engine.native import _weather
+
+    battle = _battle()
+    battle.turn = 1
+    battle.weather = {"SANDSTORM": 0}
+    battle.replay_log = "\n".join(
+        [
+            "|-weather|Sandstorm|[from] ability: Sand Stream|[of] p2a: Hippowdon",
+            "|turn|1",
+        ]
+    )
+    assert _weather(battle) == ("SAND", 5)
+
+
+def test_heat_rock_extends_move_weather() -> None:
+    from geonbubot.engine.native import _weather
+
+    battle = _battle()
+    battle.turn = 3
+    battle.weather = {"SUNNYDAY": 2}
+    battle.active_pokemon.item = "heatrock"
+    battle.replay_log = "\n".join(
+        [
+            "|turn|2",
+            "|-weather|SunnyDay",
+            "|-weather|SunnyDay|[upkeep]",
+            "|turn|3",
+        ]
+    )
+    assert _weather(battle) == ("SUN", 7)
+
+
+def test_smooth_rock_extends_ability_weather() -> None:
+    from geonbubot.engine.native import _weather
+
+    battle = _battle()
+    battle.turn = 3
+    battle.weather = {"SANDSTORM": 2}
+    battle.opponent_active_pokemon.item = "smoothrock"
+    battle.replay_log = "\n".join(
+        [
+            "|turn|2",
+            "|-weather|Sandstorm|[from] ability: Sand Stream|[of] p2a: Hippowdon",
+            "|-weather|Sandstorm|[upkeep]",
+            "|turn|3",
+        ]
+    )
+    assert _weather(battle) == ("SAND", 7)
+
+
+def test_screen_and_tailwind_use_start_turns() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.turn = 10
+    battle.side_conditions = {"REFLECT": 8, "TAILWIND": 8}
+    battle.opponent_side_conditions = {"LIGHT_SCREEN": 6}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.side_conditions.reflect == 3
+    assert state.side_one.side_conditions.tailwind == 2
+    assert state.side_two.side_conditions.light_screen == 1
+
+
+def test_light_clay_extends_screens() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.turn = 10
+    battle.active_pokemon.item = "lightclay"
+    battle.side_conditions = {"REFLECT": 8}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.side_conditions.reflect == 6
+
+
+def test_trick_room_uses_the_field_start_turn() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.turn = 6
+    battle.fields = {"TRICK_ROOM": 4}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.trick_room is True
+    assert state.trick_room_turns_remaining == 3
+
+
+def test_protect_counter_is_copied() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.protect_counter = 2
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.side_conditions.protect == 2
+
+
+def test_choice_lock_disables_the_other_moves_without_dropping_them() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon.item = "choicescarf"
+    battle.opponent_active_pokemon.last_move = SimpleNamespace(id="earthquake")
+    battle.opponent_active_pokemon.moves = {
+        "earthquake": SimpleNamespace(id="earthquake", current_pp=16),
+        "stoneedge": SimpleNamespace(id="stoneedge", current_pp=16),
+        "rockslide": SimpleNamespace(id="rockslide", current_pp=16),
+        "explosion": SimpleNamespace(id="explosion", current_pp=16),
+    }
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = [move for move in state.side_two.pokemon[0].moves if move.id != "none"]
+    assert [move.id for move in moves] == ["earthquake", "stoneedge", "rockslide", "explosion"]
+    assert moves[0].disabled is False
+    assert all(move.disabled for move in moves[1:])
+    assert state.side_two.last_used_move == "move:0"
+    result = poke_engine.mcts(state, 40, 0, 1)
+    choices = {row.move_choice for row in result.s2}
+    assert "earthquake" in choices
+    assert choices.isdisjoint({"stoneedge", "rockslide", "explosion"})
+
+
+def test_log_last_move_resets_when_the_opponent_switches() -> None:
+    from geonbubot.engine.native import _last_move_from_log
+
+    battle = _battle()
+    battle.player_role = "p1"
+    battle.replay_log = "\n".join(
+        [
+            "|move|p2a: Golem|Earthquake",
+            "|switch|p2a: Blissey|Blissey, L80, F|100/100",
+        ]
+    )
+    assert _last_move_from_log(battle, ours_side=False) == ""
+    battle.replay_log += "\n|move|p2a: Blissey|Soft-Boiled"
+    assert _last_move_from_log(battle, ours_side=False) == "softboiled"
+
+
+def test_log_last_move_skips_called_from_moves() -> None:
+    from geonbubot.engine.native import _last_move_from_log
+
+    battle = _battle()
+    battle.player_role = "p1"
+    battle.replay_log = "\n".join(
+        [
+            "|move|p2a: Golem|Sleep Talk",
+            "|move|p2a: Golem|Earthquake|[from] move: Sleep Talk",
+        ]
+    )
+    assert _last_move_from_log(battle, ours_side=False) == "sleeptalk"
+
+
+def test_protean_types_keep_the_original_base_types() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.species = "greninja"
+    battle.active_pokemon.types = ("water",)
+    battle.active_pokemon.moves = {
+        "hydropump": SimpleNamespace(id="hydropump", current_pp=16),
+    }
+    battle.team = {"a": battle.active_pokemon, "b": battle.team["b"]}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mon = state.side_one.pokemon[0]
+    assert tuple(typ.lower() for typ in mon.types) == ("water", "typeless")
+    assert tuple(typ.lower() for typ in mon.base_types) == ("water", "dark")
+
+
+def test_kecleon_keeps_normal_base_types_after_color_change() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.species = "kecleon"
+    battle.active_pokemon.types = ("fire",)
+    battle.active_pokemon.moves = {
+        "shadowsneak": SimpleNamespace(id="shadowsneak", current_pp=16),
+    }
+    battle.team = {"a": battle.active_pokemon, "b": battle.team["b"]}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mon = state.side_one.pokemon[0]
+    assert tuple(typ.lower() for typ in mon.types) == ("fire", "typeless")
+    assert tuple(typ.lower() for typ in mon.base_types) == ("normal", "typeless")
+
+
+def test_poke_env_protocol_clocks_match_remaining_turns() -> None:
+    import logging
+
+    import poke_engine
+    from poke_env.battle import Battle
+
+    from geonbubot.engine.native import _flag, _trick_room, _weather
+
+    parsed = Battle("battle-gen6randombattle-1", "probe", logging.getLogger("native"), gen=6)
+    for message in (
+        ["", "player", "p1", "probe", "", ""],
+        ["", "player", "p2", "opp", "", ""],
+        ["", "switch", "p1a: Charizard", "Charizard, L80, M", "100/100"],
+        ["", "switch", "p2a: Hippowdon", "Hippowdon, L80, F", "100/100"],
+        ["", "-weather", "Sandstorm", "[from] ability: Sand Stream", "[of] p2a: Hippowdon"],
+        ["", "turn", "1"],
+        ["", "-weather", "Sandstorm", "[upkeep]"],
+        ["", "turn", "2"],
+        ["", "-sidestart", "p1: probe", "Reflect"],
+        ["", "-fieldstart", "move: Trick Room", "[of] p1a: Charizard"],
+        ["", "turn", "3"],
+    ):
+        parsed.parse_message(message)
+    assert parsed.weather
+    assert next(iter(parsed.weather.values())) == 1
+    assert _weather(parsed) == ("SAND", 3)
+    assert _flag(parsed.side_conditions, "reflect", parsed.turn, duration=5) == 4
+    assert _trick_room(parsed) == (True, 4)
+
+    battle = _battle()
+    battle.turn = parsed.turn
+    battle.weather = parsed.weather
+    battle.fields = parsed.fields
+    battle.side_conditions = parsed.side_conditions
+    battle.replay_log = parsed._build_replay_log()
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.weather_turns_remaining == 3
+    assert state.side_one.side_conditions.reflect == 4
+    assert state.trick_room_turns_remaining == 4
+
+
 def _mon(species: str, hp: int, types: tuple[str, str], moves: tuple[str, ...]) -> SimpleNamespace:
     return SimpleNamespace(
         species=species,
@@ -271,6 +518,9 @@ def _mon(species: str, hp: int, types: tuple[str, str], moves: tuple[str, ...]) 
         boosts={},
         stats={"atk": 100, "def": 100, "spa": 100, "spd": 100, "spe": 100},
         moves={move: SimpleNamespace(id=move, current_pp=16) for move in moves},
+        last_move=None,
+        protect_counter=0,
+        effects={},
     )
 
 
@@ -286,4 +536,8 @@ def _battle() -> SimpleNamespace:
         side_conditions={},
         opponent_side_conditions={},
         weather=None,
+        fields={},
+        turn=1,
+        player_role="p1",
+        replay_log="",
     )

@@ -14,20 +14,83 @@ Checked on 2026-12-16 against that build, using one-move scripted states
 | Tackle (Normal) into Snorlax (Normal) | 100% |
 | Growth (status) into Squirtle | 0% |
 
-The default move search is an iterative-deepening expectiminimax over that
-forward model: each ply is one simultaneous turn, opponent moves are averaged,
-and a deeper ply is kept only when it finishes inside the time budget
-(default 3000 ms). A unit check on Charizard's Flamethrower versus Earthquake
-into Water/Flying reaches depth of at least 2 and prefers Flamethrower.
+The live chooser is native MCTS in `src/geonbubot/engine/native.py`. That
+module builds a `poke_engine.State` from the poke-env battle and reads visit
+averages. The older one-ply bonus search in `bridge.py` is a fallback path.
+
+## What `native.py` sends today
+
+Checked on 2026-12-23 against poke-env 0.17.0, the pinned Showdown
+`f81cfd08cd6a764e56d90f7a1f137d2a29580c7d`, and a gen6 `poke-engine` build.
+Live loopback `gen6randombattle` games were used for the clock fields.
+
+| Field | Source | What the engine receives |
+| --- | --- | --- |
+| Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted slots dropped, opponent padded to six |
+| Weather | Replay log start turn | Turns remaining. Duration 5, or 8 with the matching rock on move or ability weather |
+| Trick Room | `battle.fields` start turn | Turns remaining out of 5 |
+| Reflect / Light Screen | `side_conditions` start turn | Turns remaining out of 5, or 8 with Light Clay or after the screen has already lasted 5 turns |
+| Tailwind | `side_conditions` start turn | Turns remaining out of 4 |
+| Last used move | `pokemon.last_move`, else the current slot's last `|move|` | `move:N` for Encore and related locks |
+| Choice lock | Revealed or sampled Choice item plus that last move | All four moves stay on the Pokémon. The other slots are `disabled` |
+| Protect | `pokemon.protect_counter` | `side_conditions.protect` |
+| Types | Current `pokemon.types` | Current types |
+| Base types | Pinned species types | Original types, so Protean and Color Change can revert |
+| Sleep / Toxic clocks | `status_counter` | Sent only when `status_clocks=True`. Default stays off |
+
+### Clock storage in poke-env 0.17.0
+
+`battle.fields` and non-stackable `side_conditions` store the turn the effect
+started. A Reflect set on turn 8 is still `8` on turn 10.
+
+`battle.weather` is documented as the starting turn, and a synthetic parse
+does store that start. Live Showdown also sends `|-weather|Sandstorm|[upkeep]`
+every residual. poke-env writes that line back into `battle.weather`, so on
+turn 8 the dict value is `7`. Treating that integer as turns remaining, or as
+the original start, is wrong. `native.py` reads the last non-upkeep
+`|-weather|` line and `battle.turn`.
+
+Weather set before `|turn|1` starts at turn 0. The turn-1 request still has
+the full duration.
+
+On this Showdown pin, ability weather in gen6randombattle lasted 5 turns in
+the loopback games (Hippowdon Sand Stream, Abomasnow Snow Warning). That
+matches `poke-engine` gen6 `WEATHER_ABILITY_TURNS = 5`. A revealed Smooth
+Rock, Heat Rock, Damp Rock, or Icy Rock extends that weather to 8 turns.
+
+### Last move and Choice items
+
+poke-env `last_move` is per Pokémon and is cleared on switch-out. Live games
+often leave the opponent `last_move` empty on the request after a switch,
+which is correct. `BattleMemory` / `last_move_by` is side-wide and still
+names the previous Pokémon's move after a switch, so the search does not use
+it for locks.
+
+poke-engine disables the other Choice slots only after a Choice move is used
+inside the tree, and it re-enables those slots on switch-out. Our side is
+already filtered by `available_moves`. The opponent active keeps all four
+moves, with the unlocked slots marked `disabled`, when the engine item is a
+Choice item and that last move is known. Replay `|move|` lines tagged
+`[from]` are skipped so Sleep Talk stays the locking move.
+
+### Status clocks
+
+poke-env `status_counter` counts SLEEP and TOXIC only. Sleep starts at 0 on
+the request after the Pokémon falls asleep and increments when it tries to
+move. Toxic increments at end of turn and resets to 0 on switch-out.
+`status_clocks` stays `False` by default. The 2026-12 status-clock experiment
+was not promoted.
 
 ## Gaps
 
-- The live adapter sends the active Pokémon, its known types, speed, and the
-  sampled opponent moves. The bench, most abilities, and Mega Evolution are
-  still not reconstructed.
-- Mega Evolution is not sent (`mega_evolved` stays false).
-- Side conditions, weather, and status in the engine state stay at defaults
-  during that bonus search.
+- Substitute HP is sent as one quarter of max HP. poke-env records that a
+  substitute is up and does not record remaining substitute HP.
+- Wish and Future Sight are not reconstructed. poke-env 0.17.0 does not keep
+  Wish as a side condition, and Future Sight turns are not a public clock
+  `native.py` can copy.
+- Hidden opponent items and abilities are still sampled from the pinned set.
+- Unrevealed bench species are padded. `hidden_teams` samples from the replay
+  prior when that flag is on.
 - The engine itself is an approximation of Pokémon Showdown. It is not the
   simulator the smoke battle uses.
 - If the extension is not installed, search returns the one-ply action and
