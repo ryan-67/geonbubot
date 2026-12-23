@@ -314,6 +314,24 @@ def test_heat_rock_extends_move_weather() -> None:
     assert _weather(battle) == ("SUN", 7)
 
 
+def test_smooth_rock_extends_ability_weather() -> None:
+    from geonbubot.engine.native import _weather
+
+    battle = _battle()
+    battle.turn = 3
+    battle.weather = {"SANDSTORM": 2}
+    battle.opponent_active_pokemon.item = "smoothrock"
+    battle.replay_log = "\n".join(
+        [
+            "|turn|2",
+            "|-weather|Sandstorm|[from] ability: Sand Stream|[of] p2a: Hippowdon",
+            "|-weather|Sandstorm|[upkeep]",
+            "|turn|3",
+        ]
+    )
+    assert _weather(battle) == ("SAND", 7)
+
+
 def test_screen_and_tailwind_use_start_turns() -> None:
     import poke_engine
 
@@ -358,20 +376,29 @@ def test_protect_counter_is_copied() -> None:
     assert state.side_one.side_conditions.protect == 2
 
 
-def test_choice_lock_keeps_only_the_last_opponent_move() -> None:
+def test_choice_lock_disables_the_other_moves_without_dropping_them() -> None:
     import poke_engine
 
     battle = _battle()
+    battle.active_pokemon = battle.team["b"]
     battle.opponent_active_pokemon.item = "choicescarf"
     battle.opponent_active_pokemon.last_move = SimpleNamespace(id="earthquake")
     battle.opponent_active_pokemon.moves = {
         "earthquake": SimpleNamespace(id="earthquake", current_pp=16),
         "stoneedge": SimpleNamespace(id="stoneedge", current_pp=16),
+        "rockslide": SimpleNamespace(id="rockslide", current_pp=16),
+        "explosion": SimpleNamespace(id="explosion", current_pp=16),
     }
     state = _state(poke_engine, battle, load_sets(), "", None)
-    ids = [move.id for move in state.side_two.pokemon[0].moves if move.id != "none"]
-    assert ids == ["earthquake"]
+    moves = [move for move in state.side_two.pokemon[0].moves if move.id != "none"]
+    assert [move.id for move in moves] == ["earthquake", "stoneedge", "rockslide", "explosion"]
+    assert moves[0].disabled is False
+    assert all(move.disabled for move in moves[1:])
     assert state.side_two.last_used_move == "move:0"
+    result = poke_engine.mcts(state, 40, 0, 1)
+    choices = {row.move_choice for row in result.s2}
+    assert "earthquake" in choices
+    assert choices.isdisjoint({"stoneedge", "rockslide", "explosion"})
 
 
 def test_log_last_move_resets_when_the_opponent_switches() -> None:
@@ -390,6 +417,20 @@ def test_log_last_move_resets_when_the_opponent_switches() -> None:
     assert _last_move_from_log(battle, ours_side=False) == "softboiled"
 
 
+def test_log_last_move_skips_called_from_moves() -> None:
+    from geonbubot.engine.native import _last_move_from_log
+
+    battle = _battle()
+    battle.player_role = "p1"
+    battle.replay_log = "\n".join(
+        [
+            "|move|p2a: Golem|Sleep Talk",
+            "|move|p2a: Golem|Earthquake|[from] move: Sleep Talk",
+        ]
+    )
+    assert _last_move_from_log(battle, ours_side=False) == "sleeptalk"
+
+
 def test_protean_types_keep_the_original_base_types() -> None:
     import poke_engine
 
@@ -404,6 +445,22 @@ def test_protean_types_keep_the_original_base_types() -> None:
     mon = state.side_one.pokemon[0]
     assert tuple(typ.lower() for typ in mon.types) == ("water", "typeless")
     assert tuple(typ.lower() for typ in mon.base_types) == ("water", "dark")
+
+
+def test_kecleon_keeps_normal_base_types_after_color_change() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.species = "kecleon"
+    battle.active_pokemon.types = ("fire",)
+    battle.active_pokemon.moves = {
+        "shadowsneak": SimpleNamespace(id="shadowsneak", current_pp=16),
+    }
+    battle.team = {"a": battle.active_pokemon, "b": battle.team["b"]}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mon = state.side_one.pokemon[0]
+    assert tuple(typ.lower() for typ in mon.types) == ("fire", "typeless")
+    assert tuple(typ.lower() for typ in mon.base_types) == ("normal", "typeless")
 
 
 def test_poke_env_protocol_clocks_match_remaining_turns() -> None:
