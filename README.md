@@ -16,6 +16,49 @@ ladder.
 [![CI](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/ci.yml)
 [![Secrets](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml/badge.svg)](https://github.com/ryan-67/geonbubot/actions/workflows/secrets.yml)
 
+## Results
+
+The current champion keeps learning off and searches twelve belief worlds
+at 400 ms each. Local gates on 2026-12-21 are in
+[docs/results.md](docs/results.md). The Foul Play row is the 200-game
+champion collection in [docs/analysis/learning.md](docs/analysis/learning.md):
+68 wins, confirmed against the saved `foul-play` records. The interval is
+the repo Wilson interval. Elo is the logistic map against a 1000-rated
+opponent. It is not a ladder rating.
+
+| Opponent | Games | Wins | Win rate | 95% CI | Elo vs 1000 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| max-damage | 200 | 198 | 0.990 | 0.964-0.997 | 1798 |
+| simple-heuristics | 200 | 177 | 0.885 | 0.833-0.922 | 1354 |
+| Foul Play | 200 | 68 | 0.340 | 0.278-0.408 | 885 |
+
+The earlier twelve-world table on 2026-12-18 also played random-legal:
+197 of 200 (0.985, 0.957-0.995). That opponent was not replayed in the
+2026-12-21 gates. No public ladder games have been played. The model
+card is [docs/model-card.md](docs/model-card.md).
+
+### One logged turn
+
+From champion record `004ac794e2a90df8`, a Foul Play loss, turn 5.
+Scolipede is active against Entei. Entei has not revealed a move, so the
+pinned prior still has two roles. The saved feature vector records
+`belief_top` 0.503 and two roles alive. The search scores and visits
+below are the values stored on that decision. The bot switched to
+Salamence.
+
+| Entei role | Posterior |
+| --- | ---: |
+| Wallbreaker | 0.503 |
+| Fast Attacker | 0.497 |
+
+| Action | Search score | Visits |
+| --- | ---: | ---: |
+| switch Salamence | 0.381 | 462916 |
+| Earthquake | 0.373 | 278897 |
+| switch Victini | 0.333 | 58994 |
+| switch Swampert-Mega | 0.323 | 46025 |
+| switch Conkeldurr | 0.313 | 32764 |
+
 ## Why this is hard
 
 Random battles are an imperfect-information game with a huge team space.
@@ -87,7 +130,7 @@ vendored and is not a dependency. Fidelity notes are in
 - [ ] **S11** — Ablations
 - [x] **S12** — Ladder command, one battle at a time, local by default
 - [ ] **S13** — Public ladder games
-- [x] **S14** — Model card, committed weights, v0.1.0
+- [x] **S14** — Model card, committed weights, v0.3.0
 
 ## Quickstart
 
@@ -152,21 +195,6 @@ Gen6 poke-engine, optional:
 ```bash
 bash scripts/build-engine.sh
 ```
-
-## Results
-
-200 local games each on 2026-12-18. The chooser is twelve-world MCTS,
-400 ms on each world, policy weight 0. Earlier runs are in
-[docs/results.md](docs/results.md). The model card is
-[docs/model-card.md](docs/model-card.md).
-
-| Opponent | Games | Wins | Win rate | 95% CI | Elo vs 1000 |
-| --- | ---: | ---: | ---: | --- | ---: |
-| random-legal | 200 | 197 | 0.985 | 0.957-0.995 | 1727 |
-| max-damage | 200 | 195 | 0.975 | 0.943-0.989 | 1636 |
-| simple-heuristics | 200 | 180 | 0.900 | 0.851-0.934 | 1382 |
-
-No public ladder games have been played. Foul Play was not run.
 
 ## Layout
 
