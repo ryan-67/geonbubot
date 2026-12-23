@@ -501,14 +501,16 @@ def _state(
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
-    trick, trick_turns = _trick_room(getattr(battle, "fields", None))
-    weather, weather_turns = _weather(getattr(battle, "weather", ""))
+    trick, trick_turns = _trick_room(battle)
+    weather, weather_turns = _weather(battle)
     state = poke_engine.State(  # type: ignore[attr-defined]
         side_one=_side(
             poke_engine,
             side_one,
             ours,
             getattr(battle, "side_conditions", None),
+            battle,
+            ours_side=True,
             status_clocks=status_clocks,
         ),
         side_two=_side(
@@ -516,6 +518,8 @@ def _state(
             side_two,
             theirs,
             getattr(battle, "opponent_side_conditions", None),
+            battle,
+            ours_side=False,
             status_clocks=status_clocks,
         ),
         weather=weather,
@@ -592,6 +596,8 @@ def _party(
         _pad_unrevealed(
             poke_engine, snapshot, battle, members, revealed, fainted, salt, plausible=plausible
         )
+        if members:
+            members[0] = _choice_lock_moves(poke_engine, members[0], active, battle)
     return members[:6]
 
 
@@ -624,7 +630,7 @@ def _pokemon(
         id=species,
         level=numbers.level,
         types=_types(pokemon),
-        base_types=_types(pokemon),
+        base_types=_base_types(pokemon, species),
         hp=hp,
         maxhp=max(1, numbers.hp),
         ability=_ability(pokemon, snapshot, species, role),
@@ -690,16 +696,22 @@ def _side(
     pokemon: list[object],
     active: object,
     conditions: object,
+    battle: object,
+    *,
+    ours_side: bool,
     status_clocks: bool = False,
 ) -> object:
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
     volatiles = _volatiles(active)
-    locked = _locked_move(active, pokemon)
+    locked = _locked_move(active, pokemon, battle, ours_side=ours_side)
     # Encore with no locked move panics the engine.
     if "encore" in volatiles and locked is None:
         volatiles.discard("encore")
     maxhp = int(getattr(pokemon[0], "maxhp", 0) or 0) if pokemon else 0
+    turn = _battle_turn(battle)
+    clay = _side_has_item(battle, ours_side=ours_side, item="lightclay")
+    protect = _protect_count(active)
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
         last_used_move=locked or "move:none",
@@ -716,9 +728,12 @@ def _side(
             sticky_web=web,
             toxic_spikes=toxic_spikes,
             toxic_count=_toxic_count(active) if status_clocks else 0,
-            reflect=_flag(conditions, "reflect"),
-            light_screen=_flag(conditions, "lightscreen"),
-            tailwind=_flag(conditions, "tailwind"),
+            protect=protect,
+            reflect=_flag(conditions, "reflect", turn, duration=5, extended=8 if clay else 0),
+            light_screen=_flag(
+                conditions, "lightscreen", turn, duration=5, extended=8 if clay else 0
+            ),
+            tailwind=_flag(conditions, "tailwind", turn, duration=4),
         ),
     )
 
@@ -1251,6 +1266,19 @@ def _types(pokemon: object) -> tuple[str, str]:
     return (names[0], names[1])
 
 
+def _base_types(pokemon: object, species: str) -> tuple[str, str]:
+    """Original types. poke-engine restores these after Protean or Color Change.
+
+    poke-env's ``base_types`` follows a temporary typechange, so the pinned
+    species entry is the stable source.
+    """
+    current = _types(pokemon)
+    original = _pokedex_types(species)
+    if original != ("normal", "typeless") or current == ("normal", "typeless"):
+        return original
+    return current
+
+
 def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
     """Species id used for the pinned set.
 
@@ -1331,38 +1359,220 @@ def _hazards(conditions: object) -> tuple[int, int, int, int]:
     return (rocks, spikes, web, toxic_spikes)
 
 
-def _flag(conditions: object, needle: str) -> int:
-    """5 when a screen or tailwind is up. 0 otherwise."""
+def _flag(
+    conditions: object,
+    needle: str,
+    turn: int,
+    *,
+    duration: int,
+    extended: int = 0,
+) -> int:
+    """Turns remaining for a timed side condition.
+
+    poke-env stores the turn the condition started. A screen still up after
+    its base duration was extended, which in gen 6 means Light Clay.
+    """
     if not isinstance(conditions, Mapping):
         return 0
-    for key in conditions:
+    for key, value in conditions.items():
         name = str(getattr(key, "name", key)).lower().replace("_", "")
-        if needle in name:
-            return 5
+        if needle not in name:
+            continue
+        start = value if isinstance(value, int) and not isinstance(value, bool) else turn
+        span = extended or duration
+        if not extended and duration == 5 and _elapsed(turn, start) >= duration:
+            span = 8
+        return _remaining(span, start, turn)
     return 0
 
 
-def _weather(weather: object) -> tuple[str, int]:
-    turns = 0
-    if isinstance(weather, Mapping) and weather:
-        key_obj, raw_turns = next(iter(weather.items()))
-        weather = key_obj
-        if isinstance(raw_turns, int) and not isinstance(raw_turns, bool):
-            turns = raw_turns
-    key = normalize_name(str(getattr(weather, "name", weather) or ""))
-    return _WEATHER.get(key, "NONE"), max(0, min(8, turns))
+def _weather(battle: object) -> tuple[str, int]:
+    """Weather name and turns remaining.
+
+    poke-env rewrites ``battle.weather`` on every ``[upkeep]`` line, so the
+    stored integer is the last upkeep turn, not turns remaining. The replay
+    log keeps the original start. Ability weather in this gen 6 pin lasts 5
+    turns, the same as a weather move, unless the matching rock is known.
+    """
+    weather = getattr(battle, "weather", None)
+    if not isinstance(weather, Mapping) or not weather:
+        return "NONE", 0
+    key_obj = next(iter(weather))
+    key = _WEATHER.get(normalize_name(str(getattr(key_obj, "name", key_obj) or "")), "NONE")
+    if key == "NONE":
+        return "NONE", 0
+    turn = _battle_turn(battle)
+    start, ability = _weather_start(battle)
+    duration = 5
+    rock = {"SUN": "heatrock", "RAIN": "damprock", "SAND": "smoothrock", "HAIL": "icyrock"}[key]
+    rocked = _side_has_item(battle, ours_side=True, item=rock) or _side_has_item(
+        battle, ours_side=False, item=rock
+    )
+    # Move weather lasts 8 with the matching rock. Ability weather on this
+    # gen 6 pin lasted 5 turns in live loopback games. A weather that is
+    # still up after turn 5 was extended.
+    if (rocked and not ability) or _elapsed(turn, start) >= 5:
+        duration = 8
+    return key, _remaining(duration, start, turn)
 
 
-def _trick_room(fields: object) -> tuple[bool, int]:
+def _trick_room(battle: object) -> tuple[bool, int]:
+    fields = getattr(battle, "fields", None)
     if not isinstance(fields, Mapping):
         return False, 0
+    turn = _battle_turn(battle)
     for key, value in fields.items():
         name = str(getattr(key, "name", key)).lower().replace("_", "")
         if "trickroom" not in name:
             continue
-        turns = value if isinstance(value, int) and not isinstance(value, bool) else 5
-        return True, max(0, min(5, int(turns)))
+        start = value if isinstance(value, int) and not isinstance(value, bool) else turn
+        return True, _remaining(5, start, turn)
     return False, 0
+
+
+def _remaining(duration: int, start: int, turn: int) -> int:
+    left = duration - _elapsed(turn, start)
+    if left <= 0:
+        return 1
+    return left
+
+
+def _elapsed(turn: int, start: int) -> int:
+    """Turns already finished since the effect started.
+
+    A start of 0 is weather set before ``|turn|1``. The turn-1 request still
+    has the full duration.
+    """
+    begun = start if start > 0 else 1
+    return max(0, turn - begun)
+
+
+def _battle_turn(battle: object) -> int:
+    raw = getattr(battle, "turn", 1)
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return 1
+    return max(1, int(raw))
+
+
+def _replay_text(battle: object) -> str:
+    raw = getattr(battle, "replay_log", None)
+    if isinstance(raw, str) and raw:
+        return raw
+    builder = getattr(battle, "_build_replay_log", None)
+    if not callable(builder):
+        return ""
+    try:
+        text = builder()
+    except (TypeError, ValueError, RuntimeError, AttributeError):
+        return ""
+    return text if isinstance(text, str) else ""
+
+
+def _weather_start(battle: object) -> tuple[int, bool]:
+    """Original weather start turn and whether an ability set it."""
+    log = _replay_text(battle)
+    if log:
+        turn = 0
+        start = 0
+        ability = False
+        found = False
+        for line in log.splitlines():
+            parts = line.split("|")
+            if len(parts) > 2 and parts[1] == "turn":
+                try:
+                    turn = int(parts[2])
+                except ValueError:
+                    continue
+            elif len(parts) > 2 and parts[1] == "-weather":
+                if parts[2] == "none":
+                    found = False
+                    ability = False
+                    continue
+                if "[upkeep]" in parts[3:]:
+                    continue
+                start = turn
+                ability = any("ability:" in part for part in parts[3:])
+                found = True
+        if found:
+            return start, ability
+    weather = getattr(battle, "weather", None)
+    turn = _battle_turn(battle)
+    if isinstance(weather, Mapping) and weather:
+        raw = next(iter(weather.values()))
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            # Live poke-env rewrites this to the last upkeep turn.
+            if raw >= turn - 1:
+                return max(0, turn - 1), False
+            return raw, False
+    return turn, False
+
+
+def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
+    team = getattr(battle, "team" if ours_side else "opponent_team", None)
+    if not isinstance(team, dict):
+        return False
+    wanted = normalize_name(item)
+    for pokemon in team.values():
+        held = getattr(pokemon, "item", None)
+        if held in (None, "", "unknown_item"):
+            continue
+        if normalize_name(str(getattr(held, "name", held))) == wanted:
+            return True
+    return False
+
+
+def _protect_count(active: object) -> int:
+    raw = getattr(active, "protect_counter", 0)
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return 0
+    return max(0, min(6, int(raw)))
+
+
+_CHOICE_ITEMS = frozenset({"choiceband", "choicespecs", "choicescarf"})
+
+
+def _choice_lock_moves(
+    poke_engine: object, built: object, active: object, battle: object
+) -> object:
+    """Keep only the locked move when the opponent is already Choice-locked.
+
+    poke-engine disables the other slots only after a Choice move is used
+    inside the search. At the root the lock has to be in the state.
+    """
+    item = normalize_name(str(getattr(built, "item", "") or ""))
+    if item not in _CHOICE_ITEMS:
+        return built
+    ident = _last_move_id(active, battle, ours_side=False)
+    if not ident:
+        return built
+    moves = list(getattr(built, "moves", []) or [])
+    kept = [move for move in moves if str(getattr(move, "id", "") or "") == ident]
+    if not kept:
+        return built
+    try:
+        return poke_engine.Pokemon(  # type: ignore[attr-defined]
+            id=getattr(built, "id", "pikachu"),
+            level=int(getattr(built, "level", 80) or 80),
+            types=getattr(built, "types", ("normal", "typeless")),
+            base_types=getattr(built, "base_types", ("normal", "typeless")),
+            hp=int(getattr(built, "hp", 1) or 1),
+            maxhp=int(getattr(built, "maxhp", 1) or 1),
+            ability=getattr(built, "ability", "none"),
+            item=getattr(built, "item", "none"),
+            nature=getattr(built, "nature", "serious"),
+            attack=int(getattr(built, "attack", 1) or 1),
+            defense=int(getattr(built, "defense", 1) or 1),
+            special_attack=int(getattr(built, "special_attack", 1) or 1),
+            special_defense=int(getattr(built, "special_defense", 1) or 1),
+            speed=int(getattr(built, "speed", 1) or 1),
+            status=getattr(built, "status", "none"),
+            sleep_turns=int(getattr(built, "sleep_turns", 0) or 0),
+            rest_turns=int(getattr(built, "rest_turns", 0) or 0),
+            mega_evolved=bool(getattr(built, "mega_evolved", False)),
+            moves=kept,
+        )
+    except (TypeError, ValueError, RuntimeError, AttributeError):
+        return built
 
 
 _VOLATILE_IDS = {
@@ -1392,17 +1602,51 @@ def _volatiles(pokemon: object) -> set[str]:
     return names
 
 
-def _locked_move(active: object, party: list[object]) -> str | None:
+def _locked_move(
+    active: object, party: list[object], battle: object, *, ours_side: bool
+) -> str | None:
     """``move:N`` when the active's last move is still in slot N."""
-    last = getattr(active, "last_move", None)
-    if last is None or not party:
+    if not party:
         return None
-    ident = engine_move_id(getattr(last, "id", "") or "")
+    ident = _last_move_id(active, battle, ours_side=ours_side)
+    if not ident:
+        return None
     moves = list(getattr(party[0], "moves", []) or [])
     for index, move in enumerate(moves):
         if str(getattr(move, "id", "") or "") == ident:
             return f"move:{index}"
     return None
+
+
+def _last_move_id(active: object, battle: object, *, ours_side: bool) -> str:
+    """Last move of the current active. Cleared by poke-env on switch-out."""
+    last = getattr(active, "last_move", None)
+    if last is not None:
+        ident = engine_move_id(getattr(last, "id", "") or "")
+        if ident:
+            return ident
+    return _last_move_from_log(battle, ours_side=ours_side)
+
+
+def _last_move_from_log(battle: object, *, ours_side: bool) -> str:
+    """Last move of the Pokémon still on the field, from the replay log.
+
+    ``last_move_by`` is side-wide and survives a switch, so it cannot lock
+    the replacement. This resets on that slot's switch or drag.
+    """
+    role = str(getattr(battle, "player_role", "") or "")
+    if role not in {"p1", "p2"}:
+        return ""
+    slot = role if ours_side else ("p2" if role == "p1" else "p1")
+    prefix = f"{slot}a:"
+    found = ""
+    for line in _replay_text(battle).splitlines():
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
+            found = ""
+        elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
+            found = engine_move_id(parts[3])
+    return found
 
 
 def _pp(move: object) -> int:
