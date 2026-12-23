@@ -100,6 +100,40 @@ def test_encore_without_a_last_move_is_left_off() -> None:
     poke_engine.mcts(state, 40, 0, 1)
 
 
+def test_status_clocks_stay_off_by_default() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.status = "slp"
+    battle.active_pokemon.status_counter = 2
+    battle.opponent_active_pokemon.status = "tox"
+    battle.opponent_active_pokemon.status_counter = 3
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.pokemon[0].sleep_turns == 0
+    assert state.side_two.side_conditions.toxic_count == 0
+
+
+def test_status_clocks_copy_sleep_and_toxic_counters() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon.status = "slp"
+    battle.active_pokemon.status_counter = 2
+    battle.active_pokemon.last_move = SimpleNamespace(id="rest")
+    battle.opponent_active_pokemon.status = "tox"
+    battle.opponent_active_pokemon.status_counter = 3
+    state = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
+    assert state.side_one.pokemon[0].status.lower() == "sleep"
+    assert state.side_one.pokemon[0].sleep_turns == 2
+    assert state.side_one.pokemon[0].rest_turns == 0
+    assert state.side_two.side_conditions.toxic_count == 3
+
+    battle.active_pokemon.status_counter = 4
+    capped = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
+    assert capped.side_one.pokemon[0].sleep_turns == 3
+    poke_engine.mcts(capped, 40, 0, 1)
+
+
 def test_encore_locks_the_last_move_slot() -> None:
     import poke_engine
 
