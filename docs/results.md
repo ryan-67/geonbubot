@@ -400,3 +400,10 @@ A challenger that, when hazards are up, replaces a switch with a close
 switch of lower entry cost finished 52-48 against the champion
 (0.423-0.615) and 38-62 against Foul Play (0.291-0.478). It was not
 promoted.
+
+## Status clocks, not promoted
+
+The search state left sleep turns and toxic count at 0. A challenger
+that copies those counters into the state finished 43-57 against the
+champion (0.337-0.528) and 36-64 against Foul Play (0.273-0.458). It
+was not promoted. The flag stays off.

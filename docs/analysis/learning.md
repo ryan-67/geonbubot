@@ -193,6 +193,28 @@ lower entry cost, finished 52-48 against the champion (0.520,
 lines. The head-to-head lower bound is below 0.5, so the preference
 stays off.
 
+## Status clocks, not promoted
+
+On the 241 champion Foul Play records, 9204 decisions had search
+scores. The chosen action was below the top recorded score on 78.
+The visit leader differed from the score leader on 299. Median
+roles still alive was 1.0 in wins and in losses.
+
+The engine state did not receive sleep turns or the toxic count.
+poke-engine treats sleep turns 0 as a fresh sleep, so the sleeper
+cannot act, and toxic count 0 as the first tick. Sleep was on an
+active Pokémon for 254 decisions, in 66 games and 21 wins. Toxic was
+on an active Pokémon for 1084 decisions, in 145 games and 62 wins.
+A sleep clock of 4 panics MCTS, so the challenger stores a longer
+clock as 3.
+
+A challenger that copies the counters into the state finished 43-57
+against the champion (0.430, 0.337-0.528) in 11798 seconds, and
+36-64 against Foul Play (0.360, 0.273-0.458) in 10644 seconds. No
+ties, no forfeits, no `|error|` lines, and no NonFinite panics after
+the sleep clock was capped. The head-to-head lower bound is below
+0.5, so the flag stays off.
+
 ## Search time
 
 The current champion at 800 ms per world was stopped after 31 Foul
