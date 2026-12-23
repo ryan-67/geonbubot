@@ -27,12 +27,12 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | Field | Source | What the engine receives |
 | --- | --- | --- |
 | Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted slots dropped, opponent padded to six |
-| Weather | Replay log start turn | Turns remaining. Duration 5, or 8 with the matching rock on a weather move |
+| Weather | Replay log start turn | Turns remaining. Duration 5, or 8 with the matching rock on move or ability weather |
 | Trick Room | `battle.fields` start turn | Turns remaining out of 5 |
 | Reflect / Light Screen | `side_conditions` start turn | Turns remaining out of 5, or 8 with Light Clay or after the screen has already lasted 5 turns |
 | Tailwind | `side_conditions` start turn | Turns remaining out of 4 |
 | Last used move | `pokemon.last_move`, else the current slot's last `|move|` | `move:N` for Encore and related locks |
-| Choice lock | Revealed or sampled Choice item plus that last move | Opponent active keeps only the locked move |
+| Choice lock | Revealed or sampled Choice item plus that last move | All four moves stay on the Pokémon. The other slots are `disabled` |
 | Protect | `pokemon.protect_counter` | `side_conditions.protect` |
 | Types | Current `pokemon.types` | Current types |
 | Base types | Pinned species types | Original types, so Protean and Color Change can revert |
@@ -55,7 +55,8 @@ the full duration.
 
 On this Showdown pin, ability weather in gen6randombattle lasted 5 turns in
 the loopback games (Hippowdon Sand Stream, Abomasnow Snow Warning). That
-matches `poke-engine` gen6 `WEATHER_ABILITY_TURNS = 5`.
+matches `poke-engine` gen6 `WEATHER_ABILITY_TURNS = 5`. A revealed Smooth
+Rock, Heat Rock, Damp Rock, or Icy Rock extends that weather to 8 turns.
 
 ### Last move and Choice items
 
@@ -66,9 +67,11 @@ names the previous Pokémon's move after a switch, so the search does not use
 it for locks.
 
 poke-engine disables the other Choice slots only after a Choice move is used
-inside the tree. Our side is already filtered by `available_moves`. The
-opponent active is reduced to the locked move when the engine item is a
-Choice item and that last move is known.
+inside the tree, and it re-enables those slots on switch-out. Our side is
+already filtered by `available_moves`. The opponent active keeps all four
+moves, with the unlocked slots marked `disabled`, when the engine item is a
+Choice item and that last move is known. Replay `|move|` lines tagged
+`[from]` are skipped so Sleep Talk stays the locking move.
 
 ### Status clocks
 
