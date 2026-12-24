@@ -407,3 +407,45 @@ The search state left sleep turns and toxic count at 0. A challenger
 that copies those counters into the state finished 43-57 against the
 champion (0.337-0.528) and 36-64 against Foul Play (0.273-0.458). It
 was not promoted. The flag stays off.
+
+## Champion remeasure, 100 games
+
+Date: 2026-12-23. Player code was `208f3a8`. Learning was off. The
+chooser searched 12 belief worlds at 400 ms each. Games were
+`gen6randombattle` on a loopback Showdown server. There were no ties,
+forfeits, or `|error|` lines. The interval is the same 95% Wilson
+interval as the tables above.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| simple-heuristics | 100 | 92 | 8 | 0 | 0.920 | 0.850-0.959 |
+| Foul Play | 100 | 31 | 69 | 0 | 0.310 | 0.228-0.406 |
+
+SimpleHeuristics took 3573 seconds. Foul Play took 7653 seconds.
+
+Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. That commit is not a
+pinned dependency of this repository, and Foul Play is not vendored.
+
+The SimpleHeuristics interval overlaps the 2026-12-21 champion row
+177/200 (0.885, 0.833-0.922). The Foul Play interval overlaps the
+champion collection 68/200 (0.340, 0.278-0.408). These 100-game rows
+are a remeasure of `208f3a8`, not a new champion claim.
+
+Loss modes from the 69 Foul Play losses, counted on that same run:
+
+1. Passive Protect, heal, or switch while Foul Play attacked. Protect
+   was clicked 67 times in the 69 losses and 8 times in the 31 wins.
+   Every Protect in a loss faced an attack. One 110-turn loss
+   (`660772f5fd32f300`) had 16 Protects. Another (`2f2cb9063170a4bd`)
+   was a Gliscor Protect/Substitute loop against Trevenant Horn Leech.
+   Heal-into-attack pairs were 170 in losses and 61 in wins.
+2. Hazard chip from repeated switches. Stealth Rock or Spikes chipped
+   129 times in the 69 losses (1.87 per game) and 30 times in the 31
+   wins (0.97 per game).
+3. Setup was not punished. Foul Play set up in 40 of 69 losses. On the
+   first setup turn the search attacked 18 times, switched 16, set up
+   3, and healed 3.
+4. Search returned nothing on 4 decisions in one loss
+   (`ef177bb80d407ef7`, Slaking recharge / Truant).
