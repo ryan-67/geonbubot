@@ -136,8 +136,6 @@ def _forced_pass_pick(battle: object, picked: tuple[str, bool]) -> tuple[str, bo
     ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
     if "recharge" in ids:
         return ("recharge", False)
-    if getattr(getattr(battle, "active_pokemon", None), "must_recharge", False):
-        return ("recharge", False)
     if len(ids) == 1 and ids[0]:
         return (ids[0], False)
     return picked
@@ -749,6 +747,11 @@ def _side(
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
     volatiles = _volatiles(active)
+    # poke-env 0.17.0 sets must_recharge on |-mustrecharge| and does not
+    # clear it on |cant| recharge. The next request still has the flag.
+    volatiles.discard("mustrecharge")
+    if _must_recharge_now(active, battle, ours_side=ours_side, parsed=parsed):
+        volatiles.add("mustrecharge")
     locked = _locked_move(active, pokemon, battle, ours_side=ours_side, parsed=parsed)
     # Encore with no locked move panics the engine.
     if "encore" in volatiles and locked is None:
@@ -1601,7 +1604,7 @@ def _truant_loafing(
     """
     if active is None or not party:
         return False
-    if getattr(active, "must_recharge", False):
+    if _must_recharge_now(active, battle, ours_side=ours_side, parsed=parsed):
         return False
     ability = normalize_name(str(getattr(party[0], "ability", "") or ""))
     if ability != "truant":
@@ -1613,6 +1616,51 @@ def _truant_loafing(
         return False
     prefix_role = role if ours_side else ("p2" if role == "p1" else "p1")
     return _slot_truant_loaf(_replay_text(battle), f"{prefix_role}a:")
+
+
+def _must_recharge_now(
+    active: object,
+    battle: object,
+    *,
+    ours_side: bool,
+    parsed: _TurnParse | None = None,
+) -> bool:
+    """True on the request that is locked to Recharge.
+
+    After ``|cant|...|recharge``, poke-env still reports ``must_recharge``.
+    The replay log is the clock. An empty log falls back to the flag so a
+    scripted battle can still mark the recharge turn.
+    """
+    if parsed is None:
+        parsed = _parse_turn(battle)
+    role = str(getattr(battle, "player_role", "") or "")
+    log = _replay_text(battle)
+    if log and role in {"p1", "p2"}:
+        prefix_role = role if ours_side else ("p2" if role == "p1" else "p1")
+        return _slot_must_recharge(log, f"{prefix_role}a:")
+    if ours_side:
+        raw = getattr(battle, "available_moves", None) or []
+        ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+        if ids == ["recharge"]:
+            return True
+    return bool(getattr(active, "must_recharge", False))
+
+
+def _slot_must_recharge(log: str, prefix: str) -> bool:
+    pending = False
+    for line in log.splitlines():
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
+            pending = False
+        elif len(parts) > 2 and parts[1] == "-mustrecharge" and parts[2].startswith(prefix):
+            pending = True
+        elif len(parts) > 2 and parts[1] == "cant" and parts[2].startswith(prefix):
+            pending = False
+        elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
+            if any(part.startswith("[from]") for part in parts[4:]):
+                continue
+            pending = False
+    return pending
 
 
 def _slot_truant_loaf(log: str, prefix: str) -> bool:

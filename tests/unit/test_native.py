@@ -466,6 +466,25 @@ def test_truant_loaf_sets_the_engine_volatile() -> None:
     assert loaf_damage == []
 
 
+def test_stale_must_recharge_flag_clears_after_the_recharge_cant() -> None:
+    import poke_engine
+
+    battle = _slaking_battle(recharge=True, loaf=False)
+    battle.active_pokemon.must_recharge = True
+    battle.available_moves = [
+        SimpleNamespace(id=move) for move in ("gigaimpact", "earthquake", "nightslash", "retaliate")
+    ]
+    battle.available_switches = [battle.team["b"]]
+    battle.replay_log += "\n|cant|p1a: Slaking|recharge\n|turn|3"
+    battle.turn = 3
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    volatiles = {str(item).lower() for item in state.side_one.volatile_statuses}
+    assert "mustrecharge" not in volatiles
+    picked = mcts_pick(battle, load_sets(), 150)
+    assert picked is not None
+    assert picked[0] != "recharge"
+
+
 def test_truant_does_not_loaf_after_switch_in_or_after_the_cant() -> None:
     import poke_engine
 
