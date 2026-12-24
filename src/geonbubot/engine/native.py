@@ -58,6 +58,11 @@ class _TurnParse:
     weather_ability: bool
     our_last_move: str
     opp_last_move: str
+    has_replay_log: bool
+    our_must_recharge: bool
+    opp_must_recharge: bool
+    our_truant_loaf: bool
+    opp_truant_loaf: bool
 
 
 # A setup move outside a role's four most common moves was invisible until
@@ -1522,16 +1527,34 @@ def _replay_text(battle: object) -> str:
 
 
 def _parse_turn(battle: object) -> _TurnParse:
-    """Read the replay log once for weather start and current-slot last moves."""
+    """Read the replay log once for weather, last moves, recharge, and Truant."""
     log = _replay_text(battle)
     start, ability = _weather_start_from_log(log, battle)
     role = str(getattr(battle, "player_role", "") or "")
     our_last = ""
     opp_last = ""
+    our_must_recharge = False
+    opp_must_recharge = False
+    our_truant_loaf = False
+    opp_truant_loaf = False
     if role in {"p1", "p2"}:
-        our_last = _slot_last_move(log, f"{role}a:")
-        opp_last = _slot_last_move(log, f"{'p2' if role == 'p1' else 'p1'}a:")
-    return _TurnParse(start, ability, our_last, opp_last)
+        our_prefix = f"{role}a:"
+        opp_prefix = f"{'p2' if role == 'p1' else 'p1'}a:"
+        our_last = _slot_last_move(log, our_prefix)
+        opp_last = _slot_last_move(log, opp_prefix)
+        our_must_recharge, our_truant_loaf = _slot_pass_clocks(log, our_prefix)
+        opp_must_recharge, opp_truant_loaf = _slot_pass_clocks(log, opp_prefix)
+    return _TurnParse(
+        start,
+        ability,
+        our_last,
+        opp_last,
+        bool(log),
+        our_must_recharge,
+        opp_must_recharge,
+        our_truant_loaf,
+        opp_truant_loaf,
+    )
 
 
 def _weather_start_from_log(log: str, battle: object) -> tuple[int, bool]:
@@ -1611,11 +1634,9 @@ def _truant_loafing(
         return False
     if parsed is None:
         parsed = _parse_turn(battle)
-    role = str(getattr(battle, "player_role", "") or "")
-    if role not in {"p1", "p2"}:
+    if not parsed.has_replay_log:
         return False
-    prefix_role = role if ours_side else ("p2" if role == "p1" else "p1")
-    return _slot_truant_loaf(_replay_text(battle), f"{prefix_role}a:")
+    return parsed.our_truant_loaf if ours_side else parsed.opp_truant_loaf
 
 
 def _must_recharge_now(
@@ -1634,10 +1655,8 @@ def _must_recharge_now(
     if parsed is None:
         parsed = _parse_turn(battle)
     role = str(getattr(battle, "player_role", "") or "")
-    log = _replay_text(battle)
-    if log and role in {"p1", "p2"}:
-        prefix_role = role if ours_side else ("p2" if role == "p1" else "p1")
-        return _slot_must_recharge(log, f"{prefix_role}a:")
+    if parsed.has_replay_log and role in {"p1", "p2"}:
+        return parsed.our_must_recharge if ours_side else parsed.opp_must_recharge
     if ours_side:
         raw = getattr(battle, "available_moves", None) or []
         ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
@@ -1646,36 +1665,26 @@ def _must_recharge_now(
     return bool(getattr(active, "must_recharge", False))
 
 
-def _slot_must_recharge(log: str, prefix: str) -> bool:
+def _slot_pass_clocks(log: str, prefix: str) -> tuple[bool, bool]:
+    """Pending recharge and Truant loaf for one slot, from one log walk."""
     pending = False
-    for line in log.splitlines():
-        parts = line.split("|")
-        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
-            pending = False
-        elif len(parts) > 2 and parts[1] == "-mustrecharge" and parts[2].startswith(prefix):
-            pending = True
-        elif len(parts) > 2 and parts[1] == "cant" and parts[2].startswith(prefix):
-            pending = False
-        elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
-            if any(part.startswith("[from]") for part in parts[4:]):
-                continue
-            pending = False
-    return pending
-
-
-def _slot_truant_loaf(log: str, prefix: str) -> bool:
     loaf = False
     for line in log.splitlines():
         parts = line.split("|")
         if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
+            pending = False
             loaf = False
+        elif len(parts) > 2 and parts[1] == "-mustrecharge" and parts[2].startswith(prefix):
+            pending = True
         elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
             if any(part.startswith("[from]") for part in parts[4:]):
                 continue
+            pending = False
             loaf = True
         elif len(parts) > 2 and parts[1] == "cant" and parts[2].startswith(prefix):
+            pending = False
             loaf = False
-    return loaf
+    return pending, loaf
 
 
 def _protect_count(active: object) -> int:

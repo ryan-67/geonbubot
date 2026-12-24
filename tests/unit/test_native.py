@@ -431,6 +431,55 @@ def _slaking_battle(*, recharge: bool, loaf: bool) -> SimpleNamespace:
     return battle
 
 
+def test_parse_turn_hoists_recharge_and_truant_clocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    from geonbubot.engine import native
+
+    recharge = _slaking_battle(recharge=True, loaf=False)
+    parsed = native._parse_turn(recharge)
+    assert parsed.has_replay_log is True
+    assert parsed.our_must_recharge is True
+    # The Giga Impact line sets the loaf clock. Recharge still wins in
+    # `_truant_loafing`, so the engine gets mustrecharge rather than truant.
+    assert parsed.our_truant_loaf is True
+    assert parsed.opp_must_recharge is False
+    assert parsed.opp_truant_loaf is False
+
+    loaf = _slaking_battle(recharge=False, loaf=True)
+    loaf_parsed = native._parse_turn(loaf)
+    assert loaf_parsed.our_must_recharge is False
+    assert loaf_parsed.our_truant_loaf is True
+
+    calls = {"n": 0}
+    real = native._replay_text
+
+    def counted(battle: object) -> str:
+        calls["n"] += 1
+        return real(battle)
+
+    monkeypatch.setattr(native, "_replay_text", counted)
+    again = native._parse_turn(recharge)
+    assert calls["n"] == 1
+    assert native._must_recharge_now(
+        recharge.active_pokemon, recharge, ours_side=True, parsed=again
+    )
+    assert not native._truant_loafing(
+        recharge.active_pokemon,
+        [SimpleNamespace(ability="truant")],
+        recharge,
+        ours_side=True,
+        parsed=again,
+    )
+    assert calls["n"] == 1
+
+    empty = _slaking_battle(recharge=True, loaf=False)
+    empty.replay_log = ""
+    empty_parsed = native._parse_turn(empty)
+    assert empty_parsed.has_replay_log is False
+    assert native._must_recharge_now(
+        empty.active_pokemon, empty, ours_side=True, parsed=empty_parsed
+    )
+
+
 def test_must_recharge_keeps_real_moves_and_returns_recharge() -> None:
     import poke_engine
 
