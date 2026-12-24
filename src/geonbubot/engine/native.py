@@ -121,6 +121,28 @@ def split_choice(choice: str) -> tuple[str, bool]:
     return normalize_name(text), False
 
 
+def _engine_choice(choice: str) -> tuple[str, bool]:
+    """Map poke-engine's ``No Move`` pass onto a stable id."""
+    if choice.strip().lower() in {"no move", "none"}:
+        return ("none", False)
+    return split_choice(choice)
+
+
+def _forced_pass_pick(battle: object, picked: tuple[str, bool]) -> tuple[str, bool]:
+    """Turn a forced engine pass into the recharge Showdown is offering."""
+    if picked[0] != "none":
+        return picked
+    raw = getattr(battle, "available_moves", None) or []
+    ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+    if "recharge" in ids:
+        return ("recharge", False)
+    if getattr(getattr(battle, "active_pokemon", None), "must_recharge", False):
+        return ("recharge", False)
+    if len(ids) == 1 and ids[0]:
+        return (ids[0], False)
+    return picked
+
+
 class WorldPool:
     """Persistent worker processes. Each one owns a poke-engine module.
 
@@ -255,8 +277,10 @@ def mcts_pick(
             for key, value in totals.items()
         }
     if prior and 0.0 < prior_weight < 1.0:
-        return _blend(totals, prior, prior_weight)
-    return max(totals, key=lambda key: totals[key])
+        picked = _blend(totals, prior, prior_weight)
+    else:
+        picked = max(totals, key=lambda key: totals[key])
+    return _forced_pass_pick(battle, picked)
 
 
 def _accumulate(
@@ -410,9 +434,9 @@ def _read_side(rows: object) -> dict[tuple[str, bool], float]:
             continue
         total = float(getattr(row, "total_score", 0.0) or 0.0)
         choice = str(getattr(row, "move_choice", "") or "")
-        if not choice or choice.lower() == "no move":
+        if not choice:
             continue
-        scores[split_choice(choice)] = total / visits
+        scores[_engine_choice(choice)] = total / visits
     return scores
 
 
@@ -425,9 +449,9 @@ def _read_visits(rows: object) -> dict[tuple[str, bool], int]:
         if visits <= 0:
             continue
         choice = str(getattr(row, "move_choice", "") or "")
-        if not choice or choice.lower() == "no move":
+        if not choice:
             continue
-        key = split_choice(choice)
+        key = _engine_choice(choice)
         visits_by_move[key] = visits_by_move.get(key, 0) + visits
     return visits_by_move
 
@@ -733,6 +757,8 @@ def _side(
     turn = _battle_turn(battle)
     clay = _side_has_item(battle, ours_side=ours_side, item="lightclay")
     protect = _protect_count(active)
+    if _truant_loafing(active, pokemon, battle, ours_side=ours_side, parsed=parsed):
+        volatiles.add("truant")
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
         last_used_move=locked or "move:none",
@@ -834,6 +860,10 @@ def _legal_moves(battle: object) -> set[str] | None:
         return None
     names = {engine_move_id(getattr(move, "id", "") or "") for move in raw}
     names.discard("")
+    # Recharge is Showdown's locked pass. The engine models that as the
+    # mustrecharge volatile, and the real moves have to stay on the set
+    # so the tree can use them after the recharge turn.
+    names -= _FORCED_PASS_MOVES
     return names or None
 
 
@@ -1551,6 +1581,53 @@ def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
         if normalize_name(str(getattr(held, "name", held))) == wanted:
             return True
     return False
+
+
+_FORCED_PASS_MOVES = frozenset({"recharge", "fight"})
+
+
+def _truant_loafing(
+    active: object,
+    party: list[object],
+    battle: object,
+    *,
+    ours_side: bool,
+    parsed: _TurnParse | None = None,
+) -> bool:
+    """True when Truant will skip this turn's move.
+
+    poke-env 0.17.0 does not keep a Truant volatile. Showdown sets it after
+    a move and clears it on switch-in, a loaf ``|cant|``, or recharge.
+    """
+    if active is None or not party:
+        return False
+    if getattr(active, "must_recharge", False):
+        return False
+    ability = normalize_name(str(getattr(party[0], "ability", "") or ""))
+    if ability != "truant":
+        return False
+    if parsed is None:
+        parsed = _parse_turn(battle)
+    role = str(getattr(battle, "player_role", "") or "")
+    if role not in {"p1", "p2"}:
+        return False
+    prefix_role = role if ours_side else ("p2" if role == "p1" else "p1")
+    return _slot_truant_loaf(_replay_text(battle), f"{prefix_role}a:")
+
+
+def _slot_truant_loaf(log: str, prefix: str) -> bool:
+    loaf = False
+    for line in log.splitlines():
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
+            loaf = False
+        elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
+            if any(part.startswith("[from]") for part in parts[4:]):
+                continue
+            loaf = True
+        elif len(parts) > 2 and parts[1] == "cant" and parts[2].startswith(prefix):
+            loaf = False
+    return loaf
 
 
 def _protect_count(active: object) -> int:
