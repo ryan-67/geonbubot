@@ -7,6 +7,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- Native search keeps a recharge turn and a Truant loaf turn inside MCTS. A recharge request used to return nothing, and poke-env's `must_recharge` flag stayed set after the recharge.
+
 ## [0.3.0] - 2026-12-18
 
 ### Changed
