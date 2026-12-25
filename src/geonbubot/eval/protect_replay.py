@@ -2,7 +2,7 @@
 
 The JSONL rows stay in gitignored ``data/games/``. This module rebuilds a
 poke-env battle from the stored protocol and request, then records whether
-Protect is still the search argmax.
+the clicked protect-like move is still the search argmax.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from geonbubot.engine.native import (
     WorldPool,
     _accumulate,
     _expand_worlds,
+    _parse_turn,
     _penalize_passive,
     _protect_count,
     _role_weights,
@@ -35,7 +36,7 @@ _PROTECT_MOVES = frozenset({"protect", "detect", "kingsshield", "spikyshield"})
 
 @dataclass(frozen=True)
 class ProtectReplay:
-    """One replayed Protect click."""
+    """One replayed protect-like click."""
 
     battle: str
     turn: int
@@ -57,14 +58,19 @@ class ProtectReplay:
     opponent_best: str
 
 
-def is_protect_action(action: str) -> bool:
-    """True when a recorded order clicked a protect-like move."""
+def protect_action_id(action: str) -> str | None:
+    """Normalized protect-like move id, or ``None`` when the order is something else."""
     parts = action.strip().lower().replace("_", "").split()
     if len(parts) >= 3 and parts[0] == "/choose" and parts[1] == "move":
-        ident = "".join(ch for ch in parts[2] if ch.isalnum())
-        return ident in _PROTECT_MOVES
+        ident = "".join(ch for ch in "".join(parts[2:]) if ch.isalnum())
+        return ident if ident in _PROTECT_MOVES else None
     ident = "".join(ch for ch in action.casefold() if ch.isalnum())
-    return ident in _PROTECT_MOVES
+    return ident if ident in _PROTECT_MOVES else None
+
+
+def is_protect_action(action: str) -> bool:
+    """True when a recorded order clicked a protect-like move."""
+    return protect_action_id(action) is not None
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -107,13 +113,19 @@ def world_search(
     worlds: int = 12,
     world_ms: int = 400,
     pool: WorldPool | None = None,
-) -> tuple[dict[tuple[str, bool], float], list[dict[str, object]]]:
-    """Search ``worlds`` belief states and return aggregate plus per-world rows."""
+    move_id: str = "protect",
+) -> tuple[
+    dict[tuple[str, bool], float],
+    list[dict[str, object]],
+    dict[tuple[str, bool], float],
+]:
+    """Search ``worlds`` belief states and return aggregate, per-world rows, and opponent scores."""
     import poke_engine
 
     target = max(1, worlds)
     roles = _role_weights(battle, snapshot, target)
     plans = _expand_worlds(roles, target)
+    parsed = _parse_turn(battle)
     jobs: list[tuple[object, float]] = []
     for role, weight, salt in plans:
         try:
@@ -124,6 +136,7 @@ def world_search(
                 implied_item,
                 role,
                 salt,
+                parsed=parsed,
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
@@ -146,7 +159,7 @@ def world_search(
             scored.append((scores, opponent, weight))
     for scores, opponent, weight in scored:
         mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
-        protect_score = scores.get(("protect", False))
+        protect_score = scores.get((move_id, False))
         best = max(scores, key=lambda key: scores[key]) if scores else None
         per_world.append(
             {
@@ -160,7 +173,13 @@ def world_search(
         totals = {key: value / mass for key, value in totals.items()}
         theirs = {key: value / mass for key, value in theirs.items()}
     totals = _penalize_passive(totals, theirs)
-    return totals, per_world
+    return totals, per_world, theirs
+
+
+def _best_move(scores: dict[tuple[str, bool], float]) -> str:
+    if not scores:
+        return ""
+    return max(scores, key=lambda key: scores[key])[0]
 
 
 def replay_protect_row(
@@ -173,28 +192,27 @@ def replay_protect_row(
     worlds: int = 12,
     world_ms: int = 400,
 ) -> ProtectReplay:
-    """Rebuild one Protect decision and search it."""
+    """Rebuild one protect-like decision and search it."""
+    move_id = protect_action_id(str(row.get("action") or "")) or "protect"
     battle = rebuild_battle(row)
-    totals, per_world = world_search(
+    totals, per_world, theirs = world_search(
         battle,
         snapshot,
         implied_item=implied_item,
         worlds=worlds,
         world_ms=world_ms,
         pool=pool,
+        move_id=move_id,
     )
     ranked = sorted(totals.items(), key=lambda item: item[1], reverse=True)
     argmax = ranked[0][0][0] if ranked else ""
     second = ranked[1][0][0] if len(ranked) > 1 else ""
-    protect_score = totals.get(("protect", False))
+    protect_score = totals.get((move_id, False))
     second_score = ranked[1][1] if len(ranked) > 1 else None
     margin = None
     if protect_score is not None and second_score is not None:
-        if argmax == "protect":
-            margin = protect_score - second_score
-        else:
-            margin = protect_score - ranked[0][1]
-    worlds_prefer = sum(1 for item in per_world if item.get("best") == "protect")
+        margin = protect_score - second_score if argmax == move_id else protect_score - ranked[0][1]
+    worlds_prefer = sum(1 for item in per_world if item.get("best") == move_id)
     engine_protect = 0
     try:
         import poke_engine
@@ -212,7 +230,7 @@ def replay_protect_row(
         our_hp=float(row.get("our_hp") or 0.0),
         protect_counter=int(row.get("protect_counter") or 0),
         engine_protect=engine_protect,
-        live_choice="protect",
+        live_choice=move_id,
         argmax=argmax,
         protect_score=protect_score,
         second=second,
@@ -225,7 +243,7 @@ def replay_protect_row(
             for item in per_world
             if isinstance((score := item.get("protect")), int | float)
         ),
-        opponent_best="",
+        opponent_best=_best_move(theirs),
     )
 
 
@@ -236,7 +254,7 @@ def replay_session(
     pool: WorldPool | None = None,
     include_wins: bool = True,
 ) -> list[ProtectReplay]:
-    """Replay every Protect click, optionally dropping wins."""
+    """Replay every protect-like click, optionally dropping wins."""
     loaded = snapshot if snapshot is not None else load_sets()
     by_battle: dict[str, list[Mapping[str, Any]]] = {}
     outcomes: dict[str, bool] = {}
@@ -258,7 +276,7 @@ def replay_session(
         for row in decisions:
             battle = rebuild_battle(row)
             _observe(battle, memory, loaded)
-            if not is_protect_action(str(row.get("action") or "")):
+            if protect_action_id(str(row.get("action") or "")) is None:
                 continue
             results.append(
                 replay_protect_row(
@@ -273,7 +291,7 @@ def replay_session(
 
 
 def summarize(replays: list[ProtectReplay]) -> dict[str, float | int]:
-    """Counts for a Protect replay table."""
+    """Counts for a protect-like replay table."""
     if not replays:
         return {
             "clicks": 0,
@@ -282,7 +300,7 @@ def summarize(replays: list[ProtectReplay]) -> dict[str, float | int]:
             "mean_margin": 0.0,
             "mean_worlds_prefer_protect": 0.0,
         }
-    still = sum(1 for row in replays if row.argmax == "protect")
+    still = sum(1 for row in replays if row.argmax == row.live_choice)
     margins = [row.margin for row in replays if row.margin is not None]
     worlds = [row.worlds_prefer_protect for row in replays]
     return {
