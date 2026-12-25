@@ -372,8 +372,10 @@ def test_protect_counter_is_copied() -> None:
 
     battle = _battle()
     battle.active_pokemon.protect_counter = 2
+    battle.opponent_active_pokemon.protect_counter = 3
     state = _state(poke_engine, battle, load_sets(), "", None)
     assert state.side_one.side_conditions.protect == 2
+    assert state.side_two.side_conditions.protect == 3
 
 
 def _slaking_battle(*, recharge: bool, loaf: bool) -> SimpleNamespace:
