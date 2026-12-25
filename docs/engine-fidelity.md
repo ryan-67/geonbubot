@@ -33,7 +33,7 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | Tailwind | `side_conditions` start turn | Turns remaining out of 4 |
 | Last used move | `pokemon.last_move`, else the current slot's last `|move|` | `move:N` for Encore and related locks |
 | Choice lock | Revealed or sampled Choice item plus that last move | All four moves stay on the Pokémon. The other slots are `disabled` |
-| Protect | `pokemon.protect_counter` | `side_conditions.protect` |
+| Protect | `pokemon.protect_counter` on each active Pokémon | `side_conditions.protect` on that side |
 | Must recharge | Replay `|-mustrecharge|` / `|cant| recharge` | `mustrecharge` volatile. poke-env's flag stays set after the recharge |
 | Truant loaf | Replay last slot `|move|` with Truant | `truant` volatile. poke-env 0.17.0 has no Truant effect |
 | Types | Current `pokemon.types` | Current types |
@@ -124,7 +124,13 @@ was not promoted.
   the top line in that position.
 - Wish and Future Sight are not reconstructed. poke-env 0.17.0 does not keep
   Wish as a side condition, and Future Sight turns are not a public clock
-  `native.py` can copy.
+  `native.py` can copy. The engine `Side.wish` field therefore stays
+  `(0, 0)` unless a later mapper fills it.
+- In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
+  Protect volatile and the consecutive counter. King's Shield applies
+  `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That
+  block is an engine gap. `native.py` still copies `protect_counter`
+  after a King's Shield click, because poke-env counts that move.
 - Hidden opponent items and abilities are still sampled from the pinned set.
 - Unrevealed bench species are padded. `hidden_teams` samples from the replay
   prior when that flag is on.

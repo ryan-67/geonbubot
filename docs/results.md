@@ -449,3 +449,28 @@ Loss modes from the 69 Foul Play losses, counted on that same run:
    3, and healed 3.
 4. Search returned nothing on 4 decisions in one loss
    (`ef177bb80d407ef7`, Slaking recharge / Truant).
+
+## Protect diagnosis sample, 2026-12-25
+
+Date: 2026-12-25. Player code was `0aea8f0`. Learning was off. The
+chooser searched 12 belief worlds at 400 ms each. Games were
+`gen6randombattle` on a loopback Showdown server. Collection stopped
+at the 35-minute wall after 15 finished games. There were no ties,
+forfeits, or `|error|` lines. This is a diagnosis sample, not a
+champion row.
+
+| Opponent | Games | Wins | Losses | Ties | Win rate | 95% CI |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Foul Play | 15 | 12 | 3 | 0 | 0.800 | 0.548-0.930 |
+
+The match took 2376 seconds. Foul Play was an external process at
+commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+That commit is not a pinned dependency of this repository, and Foul
+Play is not vendored.
+
+The interval is wide and overlaps neither a claim of improvement nor
+the 2026-12-23 100-game Foul Play row 31-69 (0.310, 0.228-0.406) as a
+separated change: 15 games cannot remeasure that baseline. Protect
+was legal on 41 decisions and clicked twice. The replay table is in
+`docs/diagnosis.md`.
