@@ -34,6 +34,8 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | Last used move | `pokemon.last_move`, else the current slot's last `|move|` | `move:N` for Encore and related locks |
 | Choice lock | Revealed or sampled Choice item plus that last move | All four moves stay on the Pokémon. The other slots are `disabled` |
 | Protect | `pokemon.protect_counter` | `side_conditions.protect` |
+| Must recharge | Replay `|-mustrecharge|` / `|cant| recharge` | `mustrecharge` volatile. poke-env's flag stays set after the recharge |
+| Truant loaf | Replay last slot `|move|` with Truant | `truant` volatile. poke-env 0.17.0 has no Truant effect |
 | Types | Current `pokemon.types` | Current types |
 | Base types | Pinned species types | Original types, so Protean and Color Change can revert |
 | Sleep / Toxic clocks | `status_counter` | Sent only when `status_clocks=True`. Default stays off |
@@ -73,6 +75,38 @@ moves, with the unlocked slots marked `disabled`, when the engine item is a
 Choice item and that last move is known. Replay `|move|` lines tagged
 `[from]` are skipped so Sleep Talk stays the locking move.
 
+### Protect, recharge, and Truant
+
+Checked on 2026-12-24 against poke-env 0.17.0, the same Showdown pin, and
+the gen6 `poke-engine` build. Protect sequences used live
+`gen6customgame` loopback battles. Recharge and Truant used a live
+Slaking custom game.
+
+A successful Protect is `|move|...|Protect` plus `|-singleturn|`. The
+next request has `protect_counter` 1, and `native.py` copies that into
+`side_conditions.protect`. A failed consecutive Protect is
+`|move|...|Protect||[still]`. poke-env treats `[still]` as a failed
+move and resets the counter to 0. Earthquake, Soft-Boiled, a switch,
+and a flinch `|cant|` also reset it. Detect, King's Shield, and Spiky
+Shield increment the same counter in a scripted parse.
+
+poke-engine gen6 uses `CONSECUTIVE_PROTECT_CHANCE = 1/3`. With
+`side_conditions.protect` 0, Protect into Horn Leech succeeds in every
+instruction group. At 1 the success mass is 1/3, at 2 it is 1/9, at 3
+it is 1/27. That matches this Showdown pin's stall counter, which
+starts at 3 and triples after each success.
+
+On a recharge request Showdown offers only `recharge`, sets
+`must_recharge`, and traps the switch. poke-engine answers that state
+with `No Move`. Search used to drop that row. After `|cant| recharge`,
+the next request lists the real moves again, but poke-env still reports
+`must_recharge=True`. The replay log is what clears the volatile.
+
+Truant loaf requests still list every move. poke-env has no Truant
+volatile. After a slot `|move|`, including a miss, the next request is
+a loaf unless recharge is pending. After recharge, this Showdown pin
+removes Truant, and the following turn can move.
+
 ### Status clocks
 
 poke-env `status_counter` counts SLEEP and TOXIC only. Sleep starts at 0 on
@@ -84,7 +118,10 @@ was not promoted.
 ## Gaps
 
 - Substitute HP is sent as one quarter of max HP. poke-env records that a
-  substitute is up and does not record remaining substitute HP.
+  substitute is up and does not record remaining substitute HP. A 250 ms
+  Gliscor MCTS probe scored Toxic first both when the sub was sent as 70
+  HP and when it was sent as 10 HP, so that gap did not flip Protect to
+  the top line in that position.
 - Wish and Future Sight are not reconstructed. poke-env 0.17.0 does not keep
   Wish as a side condition, and Future Sight turns are not a public clock
   `native.py` can copy.

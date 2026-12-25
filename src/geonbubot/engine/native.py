@@ -58,6 +58,11 @@ class _TurnParse:
     weather_ability: bool
     our_last_move: str
     opp_last_move: str
+    has_replay_log: bool
+    our_must_recharge: bool
+    opp_must_recharge: bool
+    our_truant_loaf: bool
+    opp_truant_loaf: bool
 
 
 # A setup move outside a role's four most common moves was invisible until
@@ -119,6 +124,26 @@ def split_choice(choice: str) -> tuple[str, bool]:
     if text.endswith("-mega"):
         return normalize_name(text[: -len("-mega")]), True
     return normalize_name(text), False
+
+
+def _engine_choice(choice: str) -> tuple[str, bool]:
+    """Map poke-engine's ``No Move`` pass onto a stable id."""
+    if choice.strip().lower() in {"no move", "none"}:
+        return ("none", False)
+    return split_choice(choice)
+
+
+def _forced_pass_pick(battle: object, picked: tuple[str, bool]) -> tuple[str, bool]:
+    """Turn a forced engine pass into the recharge Showdown is offering."""
+    if picked[0] != "none":
+        return picked
+    raw = getattr(battle, "available_moves", None) or []
+    ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+    if "recharge" in ids:
+        return ("recharge", False)
+    if len(ids) == 1 and ids[0]:
+        return (ids[0], False)
+    return picked
 
 
 class WorldPool:
@@ -255,8 +280,10 @@ def mcts_pick(
             for key, value in totals.items()
         }
     if prior and 0.0 < prior_weight < 1.0:
-        return _blend(totals, prior, prior_weight)
-    return max(totals, key=lambda key: totals[key])
+        picked = _blend(totals, prior, prior_weight)
+    else:
+        picked = max(totals, key=lambda key: totals[key])
+    return _forced_pass_pick(battle, picked)
 
 
 def _accumulate(
@@ -410,9 +437,9 @@ def _read_side(rows: object) -> dict[tuple[str, bool], float]:
             continue
         total = float(getattr(row, "total_score", 0.0) or 0.0)
         choice = str(getattr(row, "move_choice", "") or "")
-        if not choice or choice.lower() == "no move":
+        if not choice:
             continue
-        scores[split_choice(choice)] = total / visits
+        scores[_engine_choice(choice)] = total / visits
     return scores
 
 
@@ -425,9 +452,9 @@ def _read_visits(rows: object) -> dict[tuple[str, bool], int]:
         if visits <= 0:
             continue
         choice = str(getattr(row, "move_choice", "") or "")
-        if not choice or choice.lower() == "no move":
+        if not choice:
             continue
-        key = split_choice(choice)
+        key = _engine_choice(choice)
         visits_by_move[key] = visits_by_move.get(key, 0) + visits
     return visits_by_move
 
@@ -725,6 +752,11 @@ def _side(
     rocks, spikes, web, toxic_spikes = _hazards(conditions)
     boosts = _boosts(active)
     volatiles = _volatiles(active)
+    # poke-env 0.17.0 sets must_recharge on |-mustrecharge| and does not
+    # clear it on |cant| recharge. The next request still has the flag.
+    volatiles.discard("mustrecharge")
+    if _must_recharge_now(active, battle, ours_side=ours_side, parsed=parsed):
+        volatiles.add("mustrecharge")
     locked = _locked_move(active, pokemon, battle, ours_side=ours_side, parsed=parsed)
     # Encore with no locked move panics the engine.
     if "encore" in volatiles and locked is None:
@@ -733,6 +765,8 @@ def _side(
     turn = _battle_turn(battle)
     clay = _side_has_item(battle, ours_side=ours_side, item="lightclay")
     protect = _protect_count(active)
+    if _truant_loafing(active, pokemon, battle, ours_side=ours_side, parsed=parsed):
+        volatiles.add("truant")
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
         last_used_move=locked or "move:none",
@@ -834,6 +868,10 @@ def _legal_moves(battle: object) -> set[str] | None:
         return None
     names = {engine_move_id(getattr(move, "id", "") or "") for move in raw}
     names.discard("")
+    # Recharge is Showdown's locked pass. The engine models that as the
+    # mustrecharge volatile, and the real moves have to stay on the set
+    # so the tree can use them after the recharge turn.
+    names -= _FORCED_PASS_MOVES
     return names or None
 
 
@@ -1489,16 +1527,34 @@ def _replay_text(battle: object) -> str:
 
 
 def _parse_turn(battle: object) -> _TurnParse:
-    """Read the replay log once for weather start and current-slot last moves."""
+    """Read the replay log once for weather, last moves, recharge, and Truant."""
     log = _replay_text(battle)
     start, ability = _weather_start_from_log(log, battle)
     role = str(getattr(battle, "player_role", "") or "")
     our_last = ""
     opp_last = ""
+    our_must_recharge = False
+    opp_must_recharge = False
+    our_truant_loaf = False
+    opp_truant_loaf = False
     if role in {"p1", "p2"}:
-        our_last = _slot_last_move(log, f"{role}a:")
-        opp_last = _slot_last_move(log, f"{'p2' if role == 'p1' else 'p1'}a:")
-    return _TurnParse(start, ability, our_last, opp_last)
+        our_prefix = f"{role}a:"
+        opp_prefix = f"{'p2' if role == 'p1' else 'p1'}a:"
+        our_last = _slot_last_move(log, our_prefix)
+        opp_last = _slot_last_move(log, opp_prefix)
+        our_must_recharge, our_truant_loaf = _slot_pass_clocks(log, our_prefix)
+        opp_must_recharge, opp_truant_loaf = _slot_pass_clocks(log, opp_prefix)
+    return _TurnParse(
+        start,
+        ability,
+        our_last,
+        opp_last,
+        bool(log),
+        our_must_recharge,
+        opp_must_recharge,
+        our_truant_loaf,
+        opp_truant_loaf,
+    )
 
 
 def _weather_start_from_log(log: str, battle: object) -> tuple[int, bool]:
@@ -1551,6 +1607,84 @@ def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
         if normalize_name(str(getattr(held, "name", held))) == wanted:
             return True
     return False
+
+
+_FORCED_PASS_MOVES = frozenset({"recharge", "fight"})
+
+
+def _truant_loafing(
+    active: object,
+    party: list[object],
+    battle: object,
+    *,
+    ours_side: bool,
+    parsed: _TurnParse | None = None,
+) -> bool:
+    """True when Truant will skip this turn's move.
+
+    poke-env 0.17.0 does not keep a Truant volatile. Showdown sets it after
+    a move and clears it on switch-in, a loaf ``|cant|``, or recharge.
+    """
+    if active is None or not party:
+        return False
+    if _must_recharge_now(active, battle, ours_side=ours_side, parsed=parsed):
+        return False
+    ability = normalize_name(str(getattr(party[0], "ability", "") or ""))
+    if ability != "truant":
+        return False
+    if parsed is None:
+        parsed = _parse_turn(battle)
+    if not parsed.has_replay_log:
+        return False
+    return parsed.our_truant_loaf if ours_side else parsed.opp_truant_loaf
+
+
+def _must_recharge_now(
+    active: object,
+    battle: object,
+    *,
+    ours_side: bool,
+    parsed: _TurnParse | None = None,
+) -> bool:
+    """True on the request that is locked to Recharge.
+
+    After ``|cant|...|recharge``, poke-env still reports ``must_recharge``.
+    The replay log is the clock. An empty log falls back to the flag so a
+    scripted battle can still mark the recharge turn.
+    """
+    if parsed is None:
+        parsed = _parse_turn(battle)
+    role = str(getattr(battle, "player_role", "") or "")
+    if parsed.has_replay_log and role in {"p1", "p2"}:
+        return parsed.our_must_recharge if ours_side else parsed.opp_must_recharge
+    if ours_side:
+        raw = getattr(battle, "available_moves", None) or []
+        ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+        if ids == ["recharge"]:
+            return True
+    return bool(getattr(active, "must_recharge", False))
+
+
+def _slot_pass_clocks(log: str, prefix: str) -> tuple[bool, bool]:
+    """Pending recharge and Truant loaf for one slot, from one log walk."""
+    pending = False
+    loaf = False
+    for line in log.splitlines():
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(prefix):
+            pending = False
+            loaf = False
+        elif len(parts) > 2 and parts[1] == "-mustrecharge" and parts[2].startswith(prefix):
+            pending = True
+        elif len(parts) > 3 and parts[1] == "move" and parts[2].startswith(prefix):
+            if any(part.startswith("[from]") for part in parts[4:]):
+                continue
+            pending = False
+            loaf = True
+        elif len(parts) > 2 and parts[1] == "cant" and parts[2].startswith(prefix):
+            pending = False
+            loaf = False
+    return pending, loaf
 
 
 def _protect_count(active: object) -> int:

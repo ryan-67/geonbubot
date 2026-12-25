@@ -376,6 +376,180 @@ def test_protect_counter_is_copied() -> None:
     assert state.side_one.side_conditions.protect == 2
 
 
+def _slaking_battle(*, recharge: bool, loaf: bool) -> SimpleNamespace:
+    slaking = _mon(
+        "slaking",
+        80,
+        ("normal", "typeless"),
+        ("gigaimpact", "earthquake", "nightslash", "retaliate"),
+    )
+    slaking.ability = "truant"
+    slaking.stats = {"hp": 320, "atk": 180, "def": 120, "spa": 110, "spd": 80, "spe": 120}
+    slaking.must_recharge = recharge
+    slaking.last_move = SimpleNamespace(id="gigaimpact" if recharge else "earthquake")
+    slaking.current_hp_fraction = 0.8
+    blissey = _mon("blissey", 100, ("normal", "typeless"), ("softboiled", "toxic"))
+    golem = _mon("golem", 100, ("rock", "ground"), ("earthquake",))
+    golem.ability = "sturdy"
+    log = [
+        "|switch|p1a: Slaking|Slaking, L82, M|100/100",
+        "|switch|p2a: Golem|Golem, L80, F|100/100",
+        "|turn|1",
+    ]
+    if recharge:
+        log.extend(
+            [
+                "|move|p1a: Slaking|Giga Impact",
+                "|-mustrecharge|p1a: Slaking",
+                "|turn|2",
+            ]
+        )
+    elif loaf:
+        log.extend(["|move|p1a: Slaking|Earthquake", "|turn|2"])
+    battle = SimpleNamespace(
+        active_pokemon=slaking,
+        opponent_active_pokemon=golem,
+        team={"a": slaking, "b": blissey},
+        opponent_team={"c": golem},
+        side_conditions={},
+        opponent_side_conditions={},
+        weather=None,
+        fields={},
+        turn=2 if recharge or loaf else 1,
+        player_role="p1",
+        replay_log="\n".join(log),
+        available_moves=(
+            [SimpleNamespace(id="recharge")]
+            if recharge
+            else [
+                SimpleNamespace(id=move)
+                for move in ("gigaimpact", "earthquake", "nightslash", "retaliate")
+            ]
+        ),
+        available_switches=[] if recharge else [blissey],
+    )
+    return battle
+
+
+def test_parse_turn_hoists_recharge_and_truant_clocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    from geonbubot.engine import native
+
+    recharge = _slaking_battle(recharge=True, loaf=False)
+    parsed = native._parse_turn(recharge)
+    assert parsed.has_replay_log is True
+    assert parsed.our_must_recharge is True
+    # The Giga Impact line sets the loaf clock. Recharge still wins in
+    # `_truant_loafing`, so the engine gets mustrecharge rather than truant.
+    assert parsed.our_truant_loaf is True
+    assert parsed.opp_must_recharge is False
+    assert parsed.opp_truant_loaf is False
+
+    loaf = _slaking_battle(recharge=False, loaf=True)
+    loaf_parsed = native._parse_turn(loaf)
+    assert loaf_parsed.our_must_recharge is False
+    assert loaf_parsed.our_truant_loaf is True
+
+    calls = {"n": 0}
+    real = native._replay_text
+
+    def counted(battle: object) -> str:
+        calls["n"] += 1
+        return real(battle)
+
+    monkeypatch.setattr(native, "_replay_text", counted)
+    again = native._parse_turn(recharge)
+    assert calls["n"] == 1
+    assert native._must_recharge_now(
+        recharge.active_pokemon, recharge, ours_side=True, parsed=again
+    )
+    assert not native._truant_loafing(
+        recharge.active_pokemon,
+        [SimpleNamespace(ability="truant")],
+        recharge,
+        ours_side=True,
+        parsed=again,
+    )
+    assert calls["n"] == 1
+
+    empty = _slaking_battle(recharge=True, loaf=False)
+    empty.replay_log = ""
+    empty_parsed = native._parse_turn(empty)
+    assert empty_parsed.has_replay_log is False
+    assert native._must_recharge_now(
+        empty.active_pokemon, empty, ours_side=True, parsed=empty_parsed
+    )
+
+
+def test_must_recharge_keeps_real_moves_and_returns_recharge() -> None:
+    import poke_engine
+
+    battle = _slaking_battle(recharge=True, loaf=False)
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = [move.id for move in state.side_one.pokemon[0].moves if move.id != "none"]
+    assert "gigaimpact" in moves
+    assert "recharge" not in moves
+    assert "mustrecharge" in {str(item).lower() for item in state.side_one.volatile_statuses}
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert {row.move_choice for row in result.s1} == {"No Move"}
+    picked = mcts_pick(battle, load_sets(), 150)
+    assert picked == ("recharge", False)
+
+
+def test_truant_loaf_sets_the_engine_volatile() -> None:
+    import poke_engine
+
+    battle = _slaking_battle(recharge=False, loaf=True)
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert "truant" in {str(item).lower() for item in state.side_one.volatile_statuses}
+    picked = mcts_pick(battle, load_sets(), 150)
+    assert picked is not None
+    assert picked[0] in {"gigaimpact", "earthquake", "nightslash", "retaliate", "blissey"}
+    groups = poke_engine.generate_instructions(state, "earthquake", "earthquake")
+    assert groups
+    loaf_damage = [
+        text
+        for group in groups
+        for text in getattr(group, "instruction_list", [])
+        if "Damage SideTwo" in str(text)
+    ]
+    assert loaf_damage == []
+
+
+def test_stale_must_recharge_flag_clears_after_the_recharge_cant() -> None:
+    import poke_engine
+
+    battle = _slaking_battle(recharge=True, loaf=False)
+    battle.active_pokemon.must_recharge = True
+    battle.available_moves = [
+        SimpleNamespace(id=move) for move in ("gigaimpact", "earthquake", "nightslash", "retaliate")
+    ]
+    battle.available_switches = [battle.team["b"]]
+    battle.replay_log += "\n|cant|p1a: Slaking|recharge\n|turn|3"
+    battle.turn = 3
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    volatiles = {str(item).lower() for item in state.side_one.volatile_statuses}
+    assert "mustrecharge" not in volatiles
+    picked = mcts_pick(battle, load_sets(), 150)
+    assert picked is not None
+    assert picked[0] != "recharge"
+
+
+def test_truant_does_not_loaf_after_switch_in_or_after_the_cant() -> None:
+    import poke_engine
+
+    switched = _slaking_battle(recharge=False, loaf=False)
+    state = _state(poke_engine, switched, load_sets(), "", None)
+    assert "truant" not in {str(item).lower() for item in state.side_one.volatile_statuses}
+
+    after_cant = _slaking_battle(recharge=False, loaf=True)
+    after_cant.replay_log += "\n|cant|p1a: Slaking|ability: Truant\n|turn|3"
+    after_cant.turn = 3
+    cleared = _state(poke_engine, after_cant, load_sets(), "", None)
+    assert "truant" not in {str(item).lower() for item in cleared.side_one.volatile_statuses}
+    picked = mcts_pick(after_cant, load_sets(), 150)
+    assert picked is not None
+
+
 def test_choice_lock_disables_the_other_moves_without_dropping_them() -> None:
     import poke_engine
 

@@ -89,3 +89,29 @@ removal, setup at full HP, and the terrible-matchup switch stay in
 front of the Python search. A 40-game check of that hybrid was 19-21
 (0.475, 0.329-0.625) in 588 seconds. That interval overlaps 0.46. It
 is not a gate measurement.
+
+## Protect overuse, 2026-12-24
+
+The 2026-12-23 Foul Play losses clicked Protect 67 times. Live
+loopback custom games on this Showdown pin show that poke-env
+`protect_counter` tracks consecutive Protect, resets on `[still]`,
+resets on another move, and resets on switch. `native.py` copies that
+integer into `side_conditions.protect`. poke-engine gen6 then applies
+the 1/3 consecutive-success rule. The counter path is not the missing
+piece.
+
+A 200-250 ms MCTS probe on synthetic Gliscor positions did not make
+Protect the stall loop by itself. Against Trevenant, Toxic was first
+with Poison Heal, with Leftovers, and with a Substitute up. Against
+Weavile, Protect was first at 40 HP and also at full HP, including
+after one successful Protect (`protect=1`, average 0.0332 against
+Earthquake 0.0257). Search can still rank Protect first when it
+expects a heavy hit. That is an evaluation result on those positions,
+not a dropped counter.
+
+No Protect penalty was added. The next experiment is to take each
+Protect click from the 69 Foul Play losses, rebuild the native state
+with the live `protect_counter`, and record whether Protect is still
+the twelve-world argmax at 400 ms. If it is, the follow-up is the
+engine's attack-versus-Protect score on those positions, not a new
+counter field.
