@@ -115,3 +115,88 @@ with the live `protect_counter`, and record whether Protect is still
 the twelve-world argmax at 400 ms. If it is, the follow-up is the
 engine's attack-versus-Protect score on those positions, not a new
 counter field.
+
+## Protect replay, 2026-12-25
+
+The 2026-12-23 loss logs were not in this sandbox, so a fresh local
+sample was collected on `0aea8f0`. Learning was off. The chooser
+searched 12 worlds at 400 ms. Foul Play was an external process at
+commit `8f541f80f91f960603673796559f796b10ccf0fb` with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+Collection stopped at the 35-minute wall: 15 games, 12 wins and 3
+losses, 2376 seconds. Protect was legal on 41 decisions and clicked
+twice. One click was in a win (Audino-Mega versus Cresselia, turn 29,
+80% HP, `protect_counter` 0). One click was in a loss (Whiscash versus
+Tangrowth, turn 12, 58% HP, `protect_counter` 0). Both next turns had
+`protect_counter` 1 and `side_conditions.protect` 1, and the search
+switched instead of clicking Protect again. Live opponent
+`protect_counter` values 0, 1, and 2 matched `side_conditions.protect`
+on every recorded decision.
+
+Both live Protect clicks were replayed through the same twelve-world
+400 ms search.
+
+| Position | Live counter | Replay argmax | Protect | #2 | Margin | Worlds preferring Protect |
+| --- | ---: | --- | ---: | --- | ---: | ---: |
+| Audino-Mega vs Cresselia, 80% HP, win | 0 | Protect | 0.2861 | Wish 0.2777 | 0.0085 | 11 / 12 |
+| Whiscash vs Tangrowth, 58% HP, loss | 0 | Protect | 0.4521 | Scald 0.4454 | 0.0067 | 7 / 12 |
+
+Protect stayed the argmax on both clicks. The margins are small. On
+the loss, 5 of 12 worlds preferred another line, so the mean is not
+one broken world. After those clicks the live search did not keep
+Protect at `protect_counter` 1.
+
+A curated twelve-world 400 ms pass on synthetic stall positions, with
+the same counter mapping:
+
+| Position | Argmax | Protect score | Worlds preferring Protect |
+| --- | --- | ---: | ---: |
+| Gliscor vs Weavile, full HP, protect=0 | Substitute 0.0689 | 0.0657 | 1 / 12 |
+| Gliscor vs Weavile, full HP, protect=1 | Substitute 0.0656 | 0.0465 | 0 / 12 |
+| Gliscor vs Weavile, 40% HP, protect=0 | Protect 0.0035 | 0.0035 | 12 / 12 |
+| Gliscor vs Weavile, 40% HP, protect=1 | Protect 0.0023 | 0.0023 | 12 / 12 |
+| Gliscor vs Trevenant, full HP | Substitute 0.5443 | 0.4963 | 0 / 12 |
+| Ferrothorn vs Infernape, 70% HP | Protect 0.0030 | 0.0030 | 12 / 12 |
+| Alomomola vs Haxorus, 55% HP | Scald 0.1387 | 0.0783 | 1 / 12 |
+| Vaporeon vs Raikou, 45% HP | Protect 0.0035 | 0.0035 | 12 / 12 |
+
+The 2026-12-24 single-world note had Protect first for Gliscor versus
+Weavile at full HP. The twelve-world pass does not. Protect still
+wins at 40% HP, including at `protect=1`, because Ice Shard is a
+heavy hit and a successful Protect keeps the HP. That is the engine
+score on a losing matchup, not a dropped counter.
+
+State checks on this build:
+
+- `_side` copies `protect_counter` from whichever active Pokémon is
+  passed in. A unit battle with our counter 2 and the opponent
+  counter 3 produced `side_conditions.protect` 2 and 3.
+- poke-engine gen6 consecutive Protect success mass was 1, 1/3, 1/9,
+  1/27 at counters 0 through 3. Earthquake and a switch both wrote
+  `Protect: -1`.
+- Poison Heal, Toxic Orb, Leftovers, Leech Seed, and Substitute were
+  present on the mapped state and produced the matching residual or
+  block instructions. Wish still defaults to `(0, 0)` because
+  `native.py` does not set `Side.wish`.
+- Detect uses the Protect volatile and the consecutive counter.
+  King's Shield applies `KINGSSHIELD` and, in this gen6 build, Ice
+  Shard still damaged the user. That is an engine gap, not a
+  `native.py` mapping miss.
+
+No Protect penalty was added. Heal-into-attack pairs in this sample
+were 33 in the 12 wins and 0 in the 3 losses. Foul Play's first setup
+turn was unpunished in 4 of 9 wins that saw setup and 1 of 2 losses
+that saw setup.
+
+The next experiment is one falsifiable check. Hypothesis: when
+Protect is the twelve-world argmax, the opponent root line with the
+most visits is a damaging move that Protect blocks, and replacing
+that predicted line with the opponent's best status or setup move
+drops Protect below the best attack. Code surface:
+`src/geonbubot/eval/protect_replay.py` plus the opponent visit map
+already returned by `mcts_pick`. Gate: on the two live Protect
+clicks and the curated Protect-argmax rows above, at least 80% have
+a damaging opponent root move, and the forced status/setup
+replacement flips Protect off the top line on at least 80% of those
+same rows. If that fails, the remaining gap is the leaf evaluation,
+not the opponent model and not a new counter field.
