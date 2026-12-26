@@ -214,7 +214,9 @@ Whiscash versus Tangrowth, 58% HP) stayed gitignored and were not in
 this sandbox. Real live rows in this check: 0. No synthetic stand-in
 for those two clicks was scored. The four curated Protect-argmax
 rows from the table above were rebuilt as synthetic stall positions
-with no living bench, twelve worlds, and 400 ms per world.
+with no living bench, twelve worlds, and 400 ms per world. Each
+fixture carries the species base stats from the gen6 pokedex, so
+`native._numbers` does not fall back to a flat 80-base spread.
 
 `poke_engine.mcts` has no forced opponent choice. The counterfactual
 disables every opponent damaging move and every status/setup move
@@ -224,16 +226,17 @@ Protect's score is then strictly below the best remaining attack.
 
 | Position | Protect | Best attack | Top opponent visit | Share | Kind | Replacement | Protect after | Best attack after | Flip |
 | --- | ---: | --- | --- | ---: | --- | --- | ---: | --- | --- |
-| Gliscor vs Weavile, 40% HP, protect=0 | 0.0054 | Earthquake 0.0003 | Ice Shard 8,273,300 / 8,306,000 | 0.996 | damaging | Swords Dance | 0.4750 | Earthquake 0.5618 | yes |
-| Gliscor vs Weavile, 40% HP, protect=1 | 0.0049 | Earthquake 0.0004 | Ice Shard 7,912,368 / 8,128,000 | 0.973 | damaging | Swords Dance | 0.4758 | Earthquake 0.5671 | yes |
-| Ferrothorn vs Infernape, 70% HP | 0.0294 | Power Whip 0.0044 | Close Combat 1,272,432 / 2,475,000 | 0.514 | damaging | Swords Dance | 0.1331 | Power Whip 0.1957 | yes |
-| Vaporeon vs Raikou, 45% HP | 0.0164 | Scald 0.0022 | Thunderbolt 2,770,996 / 2,780,000 | 0.997 | damaging | Calm Mind | 0.2127 | Scald 0.3007 | yes |
+| Gliscor vs Weavile, 40% HP, protect=0 | 0.0056 | Earthquake 0.0007 | Ice Shard 6,656,567 / 10,541,000 | 0.631 | damaging | Swords Dance | 0.5023 | Earthquake 0.6010 | yes |
+| Gliscor vs Weavile, 40% HP, protect=1 | 0.0064 | Earthquake 0.0008 | Ice Shard 3,762,673 / 7,576,000 | 0.497 | damaging | Swords Dance | 0.5119 | Earthquake 0.6197 | yes |
+| Ferrothorn vs Infernape, 70% HP | 0.0095 | Gyro Ball 0.0007 | Close Combat 2,863,392 / 5,726,000 | 0.500 | damaging | Swords Dance | 0.0923 | Power Whip 0.1499 | yes |
+| Vaporeon vs Raikou, 45% HP | 0.1383 | Scald 0.0543 | Thunderbolt 1,812,292 / 1,838,000 | 0.986 | damaging | Calm Mind | 0.3349 | Scald 0.4560 | yes |
 
 Protect was the twelve-world argmax on all four reconstructed rows,
 and all twelve worlds preferred Protect. Absolute scores differ from
 the 2026-12-25 table because these are reconstructions, not the
-original in-memory states. On Ferrothorn, Flare Blitz also drew
-1,187,075 visits; both top lines are damaging.
+original in-memory states. On Gliscor at `protect=1`, Knock Off drew
+3,755,287 visits, just behind Ice Shard. On Ferrothorn, Flare Blitz
+drew 2,845,606 visits; both top lines are damaging.
 
 Gate on the four synthetic Protect-argmax rows: damaging opponent
 root 4/4 (100%, PASS at 80%), status/setup replacement flip 4/4

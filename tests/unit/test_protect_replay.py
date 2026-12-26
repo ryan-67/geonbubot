@@ -6,6 +6,7 @@ from geonbubot.eval.protect_replay import (
     ProtectReplay,
     best_status_or_setup,
     counterfactual_flipped,
+    curated_protect_positions,
     gate_opponent_root,
     is_protect_action,
     opponent_line_kind,
@@ -191,3 +192,23 @@ def test_counterfactual_reporting_and_gate() -> None:
     assert passed["damaging_gate"] == "PASS"
     assert passed["flip_gate"] == "PASS"
     assert passed["passed"] is True
+
+
+def test_curated_positions_use_species_base_stats() -> None:
+    rows = curated_protect_positions()
+    gliscor = rows[0]["battle"].active_pokemon
+    weavile = rows[0]["battle"].opponent_active_pokemon
+    vaporeon = rows[3]["battle"].active_pokemon
+    raikou = rows[3]["battle"].opponent_active_pokemon
+    assert gliscor.base_stats == {
+        "hp": 75,
+        "atk": 95,
+        "def": 125,
+        "spa": 45,
+        "spd": 75,
+        "spe": 95,
+    }
+    assert weavile.base_stats["spe"] == 125
+    assert vaporeon.base_stats["hp"] == 130
+    assert raikou.base_stats["spa"] == 115
+    assert gliscor.base_stats != weavile.base_stats
