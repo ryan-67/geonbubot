@@ -11,6 +11,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Native search keeps a recharge turn and a Truant loaf turn inside MCTS. A recharge request used to return nothing, and poke-env's `must_recharge` flag stayed set after the recharge.
 
+### Changed
+
+- Protect replay keeps the opponent root visit map and records a documented status/setup counterfactual. Live search picks are unchanged.
+
 ## [0.3.0] - 2026-12-18
 
 ### Changed
