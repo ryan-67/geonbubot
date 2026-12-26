@@ -469,8 +469,16 @@ commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
 That commit is not a pinned dependency of this repository, and Foul
 Play is not vendored.
 
-The interval is wide and overlaps neither a claim of improvement nor
-the 2026-12-23 100-game Foul Play row 31-69 (0.310, 0.228-0.406) as a
-separated change: 15 games cannot remeasure that baseline. Protect
-was legal on 41 decisions and clicked twice. The replay table is in
+The 15-game Wilson interval 0.548-0.930 does not overlap the
+2026-12-23 100-game Foul Play interval 0.228-0.406. Under the
+2026-12-23 rate `p=0.31`, `P(X >= 12 | n=15)` is about `1.31e-4`
+(1 in 7,648). The sample was also slower: 158.4 s/game against
+76.5 s/game, 2.07x. A 15-game diagnosis sample cannot remeasure or
+promote a champion without a matched 100-game run. Protect was legal
+on 41 decisions and clicked twice. The replay table is in
+`docs/diagnosis.md`.
+
+A 2026-12-26 bounded check on the same external Foul Play commit
+finished 4-5 in nine games before a 20-minute wall. Mean time was
+112.1 s/game. That check is not a champion row. Details are in
 `docs/diagnosis.md`.

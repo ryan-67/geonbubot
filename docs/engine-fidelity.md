@@ -126,6 +126,26 @@ was not promoted.
   Wish as a side condition, and Future Sight turns are not a public clock
   `native.py` can copy. The engine `Side.wish` field therefore stays
   `(0, 0)` unless a later mapper fills it.
+
+## Wish, 2026-12-26
+
+Checked against poke-env 0.17.0 and the gen6 `poke-engine` 0.0.48 build.
+A scripted protocol `|move|p1a: Vaporeon|Wish` then
+`|-start|p1a: Vaporeon|move: Wish` left `battle.side_conditions` empty.
+poke-env logged `Unexpected effect 'WISH'` and stored `Effect.UNKNOWN`.
+The later `|-heal|...|[from] move: Wish` line did not create a Wish clock
+or a Wish HP amount. poke-env has no `wish` attribute on `Battle` or
+`Pokemon`.
+
+`native.py` therefore cannot copy Wish turn or HP from poke-env fields.
+The replay log still keeps the `|move|...|Wish`, `|-start|...|move: Wish`,
+and `|-heal|...|[from] move: Wish` lines, the same source already used
+for recharge and Truant. poke-engine `Side.wish` is `(turns, amount)` and
+can be passed when constructing a `Side`; the Python object does not
+allow assigning `side.wish` after construction.
+
+A small follow-up PR should wire `Side.wish` from that replay log. This
+note does not change live search.
 - In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
   Protect volatile and the consecutive counter. King's Shield applies
   `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That

@@ -200,3 +200,82 @@ a damaging opponent root move, and the forced status/setup
 replacement flips Protect off the top line on at least 80% of those
 same rows. If that fails, the remaining gap is the leaf evaluation,
 not the opponent model and not a new counter field.
+
+## Opponent root line, 2026-12-26
+
+`_search_one` now returns the opponent visit map from `mcts` `s2`.
+`protect_replay.world_search` keeps those visits and records the
+top-visit opponent move, visit share, total visits, and whether that
+line is damaging, status, setup, or a switch. Live `mcts_pick` still
+chooses from the same averaged scores.
+
+The 2026-12-25 JSONL live rows (Audino-Mega versus Cresselia, 80% HP;
+Whiscash versus Tangrowth, 58% HP) stayed gitignored and were not in
+this sandbox. Real live rows in this check: 0. No synthetic stand-in
+for those two clicks was scored. The four curated Protect-argmax
+rows from the table above were rebuilt as synthetic stall positions
+with no living bench, twelve worlds, and 400 ms per world. Each
+fixture carries the species base stats from the gen6 pokedex, so
+`native._numbers` does not fall back to a flat 80-base spread.
+
+`poke_engine.mcts` has no forced opponent choice. The counterfactual
+disables every opponent damaging move and every status/setup move
+except the opponent's highest-visit status or setup move, leaves
+switches legal, and reruns the same 400 ms search. A flip means
+Protect's score is then strictly below the best remaining attack.
+
+| Position | Protect | Best attack | Top opponent visit | Share | Kind | Replacement | Protect after | Best attack after | Flip |
+| --- | ---: | --- | --- | ---: | --- | --- | ---: | --- | --- |
+| Gliscor vs Weavile, 40% HP, protect=0 | 0.0056 | Earthquake 0.0007 | Ice Shard 6,656,567 / 10,541,000 | 0.631 | damaging | Swords Dance | 0.5023 | Earthquake 0.6010 | yes |
+| Gliscor vs Weavile, 40% HP, protect=1 | 0.0064 | Earthquake 0.0008 | Ice Shard 3,762,673 / 7,576,000 | 0.497 | damaging | Swords Dance | 0.5119 | Earthquake 0.6197 | yes |
+| Ferrothorn vs Infernape, 70% HP | 0.0095 | Gyro Ball 0.0007 | Close Combat 2,863,392 / 5,726,000 | 0.500 | damaging | Swords Dance | 0.0923 | Power Whip 0.1499 | yes |
+| Vaporeon vs Raikou, 45% HP | 0.1383 | Scald 0.0543 | Thunderbolt 1,812,292 / 1,838,000 | 0.986 | damaging | Calm Mind | 0.3349 | Scald 0.4560 | yes |
+
+Protect was the twelve-world argmax on all four reconstructed rows,
+and all twelve worlds preferred Protect. Absolute scores differ from
+the 2026-12-25 table because these are reconstructions, not the
+original in-memory states. On Gliscor at `protect=1`, Knock Off drew
+3,755,287 visits, just behind Ice Shard. On Ferrothorn, Flare Blitz
+drew 2,845,606 visits; both top lines are damaging.
+
+Gate on the four synthetic Protect-argmax rows: damaging opponent
+root 4/4 (100%, PASS at 80%), status/setup replacement flip 4/4
+(100%, PASS at 80%). Real live rows: 0, so the two 2026-12-25 clicks
+are not in the denominator.
+
+The result supports the opponent-model half of the hypothesis on
+these synthetic rows. Protect is first while the visit mass sits on
+a damaging move, and replacing that line with setup drops Protect
+below the best attack. The remaining gap is not a missing Protect
+counter. This check does not show that Foul Play actually clicked
+those attacks, and it does not add a Protect penalty.
+
+`git diff 208f3a8..0aea8f0` changes native search only on the
+Slaking recharge / Truant path, plus mapping engine `No Move` onto
+recharge. Protect mapping, world count, and the 400 ms budget are
+unchanged. That diff does not explain a 12-3 Foul Play sample.
+
+## Foul Play 12-3 check, 2026-12-26
+
+External Foul Play at commit
+`8f541f80f91f960603673796559f796b10ccf0fb` was available in this
+sandbox and was not vendored. A bounded check used the same CLI
+flags as the 2026-12-23 and 2026-12-25 rows: `search-time-ms 800`,
+`search-parallelism 2`, `search-threads 1`, `gen6randombattle`,
+`accept_challenge`. Our chooser stayed twelve worlds at 400 ms.
+The check stopped at the 20-minute wall.
+
+Nine games finished: 4 wins and 5 losses. The tenth game was still
+running when the wall hit and is not counted. Finished-game wall
+times were 134.0, 73.9, 103.7, 61.5, 91.8, 183.3, 147.4, 102.2, and
+110.7 seconds (mean 112.1 s/game). Turns were 29, 16, 23, 13, 23,
+45, 37, 22, and 26. Saved protocols had no `|error|` lines. Foul
+Play stderr had no `ERROR`, `Traceback`, or timeout lines.
+
+This 4-5 sample does not reproduce 12-3. The 9-game Wilson interval
+is 0.189-0.733, which overlaps both the 2026-12-23 100-game interval
+0.228-0.406 and the 2026-12-25 15-game interval 0.548-0.930. Mean
+time 112.1 s/game sits between the 2026-12-23 76.5 s/game and the
+2026-12-25 158.4 s/game. Nine games cannot separate a harness
+timeout from ordinary variance, and they cannot remeasure the
+champion. The 15-game 12-3 row stays a diagnosis sample.
