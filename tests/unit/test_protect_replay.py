@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from geonbubot.eval.protect_replay import (
     ProtectReplay,
+    best_status_or_setup,
+    counterfactual_flipped,
+    gate_opponent_root,
     is_protect_action,
+    opponent_line_kind,
     protect_action_id,
     summarize,
+    top_visit_line,
 )
 
 
@@ -81,3 +86,108 @@ def test_summarize_does_not_treat_protect_as_argmax_for_other_live_choices() -> 
     summary = summarize(rows)
     assert summary["still_argmax"] == 1
     assert summary["argmax_rate"] == 1 / 3
+
+
+def test_opponent_line_kind_separates_damage_status_setup_and_switch() -> None:
+    assert opponent_line_kind("iceshard") == "damaging"
+    assert opponent_line_kind("Ice Shard") == "damaging"
+    assert opponent_line_kind("thunderbolt") == "damaging"
+    assert opponent_line_kind("uturn") == "damaging"
+    assert opponent_line_kind("hiddenpowerice60") == "damaging"
+    assert opponent_line_kind("toxic") == "status"
+    assert opponent_line_kind("stealthrock") == "status"
+    assert opponent_line_kind("substitute") == "status"
+    assert opponent_line_kind("switcheroo") == "status"
+    assert opponent_line_kind("swordsdance") == "setup"
+    assert opponent_line_kind("calmmind") == "setup"
+    assert opponent_line_kind("switch weavile") == "switch"
+    assert opponent_line_kind("weavile") == "switch"
+    assert opponent_line_kind("none") == "other"
+
+
+def test_top_visit_line_reports_share_total_and_kind() -> None:
+    line = top_visit_line(
+        {
+            ("iceshard", False): 70,
+            ("swordsdance", False): 20,
+            ("weavile", False): 10,
+        }
+    )
+    assert line.move == "iceshard"
+    assert line.visits == 70
+    assert line.total_visits == 100
+    assert line.visit_share == 0.7
+    assert line.kind == "damaging"
+
+    setup = top_visit_line({("calmmind", False): 9, ("thunderbolt", False): 1})
+    assert setup.kind == "setup"
+    assert setup.visit_share == 0.9
+
+    empty = top_visit_line({})
+    assert empty.move == ""
+    assert empty.total_visits == 0
+    assert empty.kind == "other"
+
+
+def test_best_status_or_setup_prefers_visits_then_average() -> None:
+    picked = best_status_or_setup(
+        {("iceshard", False): 80, ("toxic", False): 5, ("swordsdance", False): 12},
+        {("toxic", False): 0.9, ("swordsdance", False): 0.1},
+    )
+    assert picked == ("swordsdance", "setup")
+    assert best_status_or_setup({("iceshard", False): 10, ("knockoff", False): 4}) is None
+
+
+def test_counterfactual_reporting_and_gate() -> None:
+    assert counterfactual_flipped(0.01, 0.02)
+    assert not counterfactual_flipped(0.03, 0.02)
+    assert not counterfactual_flipped(None, 0.02)
+    rows = [
+        {
+            "protect_is_argmax": True,
+            "damaging_root": True,
+            "counterfactual": {"flipped": True},
+        },
+        {
+            "protect_is_argmax": True,
+            "damaging_root": True,
+            "counterfactual": {"flipped": True},
+        },
+        {
+            "protect_is_argmax": True,
+            "damaging_root": True,
+            "counterfactual": {"flipped": True},
+        },
+        {
+            "protect_is_argmax": True,
+            "damaging_root": False,
+            "counterfactual": {"flipped": False},
+        },
+        {
+            "protect_is_argmax": False,
+            "damaging_root": True,
+            "counterfactual": {"flipped": True},
+        },
+    ]
+    gate = gate_opponent_root(rows)
+    assert gate["eligible"] == 4
+    assert gate["damaging_root"] == 3
+    assert gate["flipped"] == 3
+    assert gate["damaging_rate"] == 0.75
+    assert gate["flip_rate"] == 0.75
+    assert gate["damaging_gate"] == "FAIL"
+    assert gate["flip_gate"] == "FAIL"
+    assert gate["passed"] is False
+
+    passing = [
+        {
+            "protect_is_argmax": True,
+            "damaging_root": True,
+            "counterfactual": {"flipped": True},
+        }
+        for _ in range(4)
+    ]
+    passed = gate_opponent_root(passing)
+    assert passed["damaging_gate"] == "PASS"
+    assert passed["flip_gate"] == "PASS"
+    assert passed["passed"] is True

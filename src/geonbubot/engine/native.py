@@ -171,6 +171,7 @@ class WorldPool:
             dict[tuple[str, bool], float],
             dict[tuple[str, bool], float],
             dict[tuple[str, bool], int],
+            dict[tuple[str, bool], int],
         ]
     ]:
         """Run one MCTS per blob. A failed world contributes empty score maps."""
@@ -255,13 +256,13 @@ def mcts_pick(
                 continue
             weights.append(weight)
         pairs = pool.search(blobs, each)
-        for (scores, opponent, visits), weight in zip(pairs, weights, strict=True):
+        for (scores, opponent, visits, _opp_visits), weight in zip(pairs, weights, strict=True):
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
     else:
         for state, weight in jobs:
-            scores, opponent, visits = _search_one(poke_engine, state, each)
+            scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, each)
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
@@ -395,17 +396,18 @@ def _search_blob(
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], int],
+    dict[tuple[str, bool], int],
 ]:
     engine = _ENGINE
     if engine is None:
         _init_worker()
         engine = _ENGINE
     if engine is None:
-        return {}, {}, {}
+        return {}, {}, {}, {}
     try:
         state = engine.State.from_string(blob)  # type: ignore[attr-defined]
     except (TypeError, ValueError, RuntimeError, AttributeError):
-        return {}, {}, {}
+        return {}, {}, {}, {}
     return _search_one(engine, state, duration_ms)
 
 
@@ -415,6 +417,7 @@ def _search_one(
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], int],
+    dict[tuple[str, bool], int],
 ]:
     try:
         result = poke_engine.mcts(state, int(duration_ms), 0, 1)  # type: ignore[attr-defined]
@@ -422,9 +425,15 @@ def _search_one(
         raise
     except BaseException:
         # A Rust panic is a BaseException. Letting it escape hangs the battle.
-        return {}, {}, {}
+        return {}, {}, {}, {}
     rows = getattr(result, "s1", [])
-    return _read_side(rows), _read_side(getattr(result, "s2", [])), _read_visits(rows)
+    opp_rows = getattr(result, "s2", [])
+    return (
+        _read_side(rows),
+        _read_side(opp_rows),
+        _read_visits(rows),
+        _read_visits(opp_rows),
+    )
 
 
 def _read_side(rows: object) -> dict[tuple[str, bool], float]:
@@ -465,22 +474,24 @@ def _scores_from(
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], float],
     dict[tuple[str, bool], int],
+    dict[tuple[str, bool], int],
 ]:
     try:
         scores = future.result(timeout=timeout)  # type: ignore[attr-defined]
     except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException:
-        return {}, {}, {}
+        return {}, {}, {}, {}
     if (
         isinstance(scores, tuple)
-        and len(scores) == 3
+        and len(scores) == 4
         and isinstance(scores[0], dict)
         and isinstance(scores[1], dict)
         and isinstance(scores[2], dict)
+        and isinstance(scores[3], dict)
     ):
         return scores
-    return {}, {}, {}
+    return {}, {}, {}, {}
 
 
 def _role_weights(
