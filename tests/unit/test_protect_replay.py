@@ -48,6 +48,11 @@ def _row(
 def test_protect_action_id_parses_protect_like_orders() -> None:
     assert protect_action_id("/choose move protect") == "protect"
     assert protect_action_id("/choose move Protect") == "protect"
+    assert protect_action_id("/choose move protect mega") == "protect"
+    assert protect_action_id("/choose move Protect mega") == "protect"
+    assert protect_action_id("/choose move protectmega") == "protect"
+    assert protect_action_id("/choose move detect mega") == "detect"
+    assert protect_action_id("protect mega") == "protect"
     assert protect_action_id("/choose move detect") == "detect"
     assert protect_action_id("/choose move kingsshield") == "kingsshield"
     assert protect_action_id("/choose move King's Shield") == "kingsshield"
