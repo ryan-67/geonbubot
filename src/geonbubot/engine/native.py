@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
-from geonbubot.data.sets import RandbatsSnapshot, pinned_snapshot_dir
+from geonbubot.data.sets import RandbatsSnapshot, RoleStats, pinned_snapshot_dir
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.stats import compute_stats, finalize_attack, role_spreads
 
@@ -234,7 +234,7 @@ def mcts_pick(
     import poke_engine
 
     target = 1 if search_ms < 1000 else worlds
-    roles = _role_weights(battle, snapshot, target)
+    roles = _role_weights(battle, snapshot, target, implied_item)
     plans = _expand_worlds(roles, target)
     each = (
         max(50, world_ms)
@@ -516,21 +516,71 @@ def _scores_from(
 
 
 def _role_weights(
-    battle: object, snapshot: RandbatsSnapshot, worlds: int
+    battle: object, snapshot: RandbatsSnapshot, worlds: int, implied_item: str = ""
 ) -> list[tuple[str | None, float]]:
     """The heaviest roles for the active opponent, renormalized."""
     active = getattr(battle, "opponent_active_pokemon", None)
     species = set_species(snapshot, getattr(active, "species", "") or "")
     if not species:
         return [(None, 1.0)]
-    revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
-    posterior = update_posterior(species, Evidence(moves=frozenset(revealed)), snapshot)
+    posterior = update_posterior(species, _evidence(active, implied_item), snapshot)
     ranked = sorted(posterior.roles, key=lambda role: role.posterior, reverse=True)
     ranked = [role for role in ranked if role.posterior > 0][: max(1, worlds)]
     if not ranked:
         return [(None, 1.0)]
     total = sum(role.posterior for role in ranked)
     return [(role.role, role.posterior / total) for role in ranked]
+
+
+def _evidence(pokemon: object | None, implied_item: str = "") -> Evidence:
+    """Public role evidence for one opposing Pokémon."""
+    if pokemon is None:
+        return Evidence(implied_item=normalize_name(implied_item) or None)
+    moves = frozenset(
+        ident
+        for ident in (normalize_name(getattr(move, "id", "")) for move in _move_values(pokemon))
+        if ident
+    )
+    return Evidence(
+        moves=moves,
+        ability=_revealed_ability(pokemon),
+        item=_revealed_item(pokemon),
+        implied_item=normalize_name(implied_item) or None,
+    )
+
+
+def _revealed_item(pokemon: object | None) -> str | None:
+    if pokemon is None:
+        return None
+    revealed = getattr(pokemon, "item", None)
+    if revealed in (None, "", "unknown_item"):
+        return None
+    return normalize_name(str(getattr(revealed, "name", revealed))) or None
+
+
+def _revealed_ability(pokemon: object | None) -> str | None:
+    if pokemon is None:
+        return None
+    revealed = getattr(pokemon, "ability", None)
+    if revealed in (None, "", "unknown_ability"):
+        return None
+    return normalize_name(str(getattr(revealed, "name", revealed))) or None
+
+
+def _best_role(
+    snapshot: RandbatsSnapshot,
+    species: str,
+    pokemon: object | None,
+    implied_item: str = "",
+) -> str | None:
+    """Highest-posterior role after revealed moves, ability, and item."""
+    if not species:
+        return None
+    posterior = update_posterior(species, _evidence(pokemon, implied_item), snapshot)
+    ranked = [role for role in posterior.roles if role.posterior > 0]
+    if not ranked:
+        return _heaviest_role(snapshot, species)
+    return max(ranked, key=lambda role: role.posterior).role
 
 
 def _state(
@@ -657,15 +707,17 @@ def _party(
                 continue
             if pokemon is active:
                 continue
+            species = set_species(snapshot, getattr(pokemon, "species", ""))
+            bench_role = (
+                _best_role(snapshot, species, pokemon) if pad else _heaviest_role(snapshot, species)
+            )
             members.append(
                 _pokemon(
                     poke_engine,
                     pokemon,
                     snapshot,
                     "",
-                    _heaviest_role(
-                        snapshot, set_species(snapshot, getattr(pokemon, "species", ""))
-                    ),
+                    bench_role,
                     allow_fainted=False,
                     fill=pad,
                     legal=None,
@@ -1302,11 +1354,18 @@ def _item(
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     if implied:
         return normalize_name(implied) or "none"
+    chosen = role if role is not None else _heaviest_role(snapshot, species)
+    stats_role = _stats_role(snapshot, species, chosen)
+    if stats_role is not None:
+        if not stats_role.items:
+            return "none"
+        top = max(stats_role.items, key=lambda option: option.weight)
+        return normalize_name(top.name) or "none"
     for species_set in snapshot.sets:
         if normalize_name(species_set.species) != species:
             continue
         for role_set in species_set.roles:
-            if role is not None and role_set.role != role:
+            if chosen is not None and role_set.role != chosen:
                 continue
             if role_set.items:
                 return normalize_name(role_set.items[0]) or "none"
@@ -1318,20 +1377,38 @@ def _item(
 def _ability(
     pokemon: object | None, snapshot: RandbatsSnapshot, species: str, role: str | None
 ) -> str:
-    revealed = getattr(pokemon, "ability", None) if pokemon is not None else None
-    if revealed not in (None, "", "unknown_ability"):
-        return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
+    revealed = _revealed_ability(pokemon)
+    if revealed:
+        return revealed
+    chosen = role if role is not None else _heaviest_role(snapshot, species)
+    stats_role = _stats_role(snapshot, species, chosen)
+    if stats_role is not None and stats_role.abilities:
+        top = max(stats_role.abilities, key=lambda option: option.weight)
+        return normalize_name(top.name) or "none"
     for species_set in snapshot.sets:
         if normalize_name(species_set.species) != species:
             continue
         for role_set in species_set.roles:
-            if role is not None and role_set.role != role:
+            if chosen is not None and role_set.role != chosen:
                 continue
             if role_set.abilities:
                 return normalize_name(role_set.abilities[0]) or "none"
         if species_set.abilities:
             return normalize_name(species_set.abilities[0]) or "none"
     return "none"
+
+
+def _stats_role(snapshot: RandbatsSnapshot, species: str, role: str | None) -> RoleStats | None:
+    for species_stats in snapshot.stats:
+        if normalize_name(species_stats.species) != species or not species_stats.roles:
+            continue
+        if role is None:
+            return max(species_stats.roles, key=lambda item: item.weight)
+        for item in species_stats.roles:
+            if item.role == role:
+                return item
+        return max(species_stats.roles, key=lambda item: item.weight)
+    return None
 
 
 def _status(pokemon: object) -> str:

@@ -8,7 +8,7 @@ import pytest
 
 from geonbubot.data.sets import load_sets
 from geonbubot.engine.bridge import engine_available
-from geonbubot.engine.native import _state, best_average, mcts_pick, split_choice
+from geonbubot.engine.native import _role_weights, _state, best_average, mcts_pick, split_choice
 
 pytestmark = pytest.mark.skipif(not engine_available(), reason="gen6 poke-engine is not installed")
 
@@ -88,6 +88,62 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     knocked = _state(poke_engine, battle, load_sets(), "", None)
     golem = next(mon for mon in knocked.side_two.pokemon if mon.id == "golem")
     assert golem.item == "none"
+
+
+def test_default_item_and_ability_follow_occurrence_weights() -> None:
+    import poke_engine
+
+    snapshot = load_sets()
+    battle = _battle()
+    battle.opponent_active_pokemon = _mon("aegislash", 100, ("steel", "ghost"), ("shadowsneak",))
+    battle.opponent_active_pokemon.item = "unknown_item"
+    battle.opponent_team = {"c": battle.opponent_active_pokemon}
+    state = _state(poke_engine, battle, snapshot, "", "Setup Sweeper")
+    aegislash = next(mon for mon in state.side_two.pokemon if mon.id == "aegislash")
+    assert aegislash.item == "lifeorb"
+
+    battle.opponent_active_pokemon = _mon("clefable", 100, ("fairy",), ("moonblast",))
+    battle.opponent_active_pokemon.item = "unknown_item"
+    battle.opponent_active_pokemon.ability = None
+    battle.opponent_team = {"c": battle.opponent_active_pokemon}
+    state = _state(poke_engine, battle, snapshot, "", "Bulky Setup")
+    clefable = next(mon for mon in state.side_two.pokemon if mon.id == "clefable")
+    assert clefable.ability == "unaware"
+
+
+def test_implied_life_orb_collapses_the_active_role() -> None:
+    snapshot = load_sets()
+    battle = _battle()
+    seismitoad = _mon("seismitoad", 100, ("water", "ground"), ("earthquake",))
+    seismitoad.item = "unknown_item"
+    battle.opponent_active_pokemon = seismitoad
+    battle.opponent_team = {"c": seismitoad}
+    plain = _role_weights(battle, snapshot, 12)
+    assert {role for role, _weight in plain} >= {"Bulky Support", "Setup Sweeper"}
+    weighted = _role_weights(battle, snapshot, 12, "lifeorb")
+    assert weighted == [("Setup Sweeper", 1.0)]
+
+
+def test_bench_role_follows_revealed_moves() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.opponent_active_pokemon.item = "unknown_item"
+    whiscash = _mon(
+        "whiscash",
+        80,
+        ("water", "ground"),
+        ("dragondance", "waterfall", "stoneedge"),
+    )
+    whiscash.item = "unknown_item"
+    battle.opponent_team = {"c": battle.opponent_active_pokemon, "d": whiscash}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    bench = next(mon for mon in state.side_two.pokemon if mon.id == "whiscash")
+    move_ids = {move.id for move in bench.moves}
+    assert bench.item == "lifeorb"
+    assert "dragondance" in move_ids
+    assert "protect" not in move_ids
+    assert "toxic" not in move_ids
 
 
 def test_encore_without_a_last_move_is_left_off() -> None:
