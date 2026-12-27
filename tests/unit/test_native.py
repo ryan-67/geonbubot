@@ -100,7 +100,7 @@ def test_encore_without_a_last_move_is_left_off() -> None:
     poke_engine.mcts(state, 40, 0, 1)
 
 
-def test_status_clocks_stay_off_by_default() -> None:
+def test_status_clocks_can_still_be_left_off() -> None:
     import poke_engine
 
     battle = _battle()
@@ -108,7 +108,7 @@ def test_status_clocks_stay_off_by_default() -> None:
     battle.active_pokemon.status_counter = 2
     battle.opponent_active_pokemon.status = "tox"
     battle.opponent_active_pokemon.status_counter = 3
-    state = _state(poke_engine, battle, load_sets(), "", None)
+    state = _state(poke_engine, battle, load_sets(), "", None, status_clocks=False)
     assert state.side_one.pokemon[0].sleep_turns == 0
     assert state.side_two.side_conditions.toxic_count == 0
 
@@ -125,13 +125,64 @@ def test_status_clocks_copy_sleep_and_toxic_counters() -> None:
     state = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
     assert state.side_one.pokemon[0].status.lower() == "sleep"
     assert state.side_one.pokemon[0].sleep_turns == 2
-    assert state.side_one.pokemon[0].rest_turns == 0
+    # Rest clock 3 on the request after Rest; counter 2 means one turn left.
+    assert state.side_one.pokemon[0].rest_turns == 1
     assert state.side_two.side_conditions.toxic_count == 3
 
     battle.active_pokemon.status_counter = 4
     capped = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
     assert capped.side_one.pokemon[0].sleep_turns == 3
     poke_engine.mcts(capped, 40, 0, 1)
+
+
+def test_wish_and_yawn_are_copied_into_the_engine_state() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.active_pokemon.current_hp_fraction = 0.5
+    battle.active_pokemon.effects = {"yawn": 0}
+    battle.replay_log = "\n".join(
+        [
+            "|move|p1a: Blissey|Wish",
+            "|-start|p1a: Blissey|move: Wish",
+            "|-start|p1a: Blissey|move: Yawn",
+            "|turn|2",
+        ]
+    )
+    battle.turn = 2
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.wish[0] == 1
+    assert state.side_one.wish[1] > 0
+    assert "yawn" in {str(item).lower() for item in state.side_one.volatile_statuses}
+    assert state.side_one.volatile_status_durations.yawn == 1
+
+
+def test_disable_marks_the_named_move() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.opponent_active_pokemon.moves = {
+        "earthquake": SimpleNamespace(id="earthquake", current_pp=16),
+        "stoneedge": SimpleNamespace(id="stoneedge", current_pp=16),
+        "rockslide": SimpleNamespace(id="rockslide", current_pp=16),
+        "explosion": SimpleNamespace(id="explosion", current_pp=16),
+    }
+    battle.opponent_active_pokemon.effects = {"disable": 1}
+    battle.opponent_active_pokemon.last_move = SimpleNamespace(id="earthquake")
+    battle.replay_log = "\n".join(
+        [
+            "|move|p2a: Golem|Earthquake",
+            "|move|p1a: Charizard|Flamethrower",
+            "|-start|p2a: Golem|Disable|Earthquake",
+            "|turn|2",
+        ]
+    )
+    battle.turn = 2
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = {move.id: move.disabled for move in state.side_two.pokemon[0].moves}
+    assert moves.get("earthquake") is True
+    assert moves.get("stoneedge") is False
 
 
 def test_encore_locks_the_last_move_slot() -> None:

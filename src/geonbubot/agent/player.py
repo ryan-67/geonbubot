@@ -79,7 +79,7 @@ class GeonbuPlayer(Player):
         self.early_hazard = False
         self.hazard_stay = False
         self.safe_switch = False
-        self.status_clocks = False
+        self.status_clocks = True
         self.traces: list[tuple[PublicState, tuple[ActionOption, ...], int, tuple[float, ...]]] = []
         self._choice_lock = Lock()
         self._last_key: tuple[object, ...] | None = None
