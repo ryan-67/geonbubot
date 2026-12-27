@@ -66,6 +66,7 @@ class _SideClock:
     torment: bool
     substitute_hit: bool
     rest_sleep: bool
+    rest_sleep_species: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -644,9 +645,7 @@ def _party(
                 fill=pad,
                 legal=legal,
                 status_clocks=status_clocks,
-                rest_sleep=(parsed.our if not pad else parsed.opp).rest_sleep
-                if parsed is not None
-                else False,
+                rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
             )
         )
     fainted = 0
@@ -704,6 +703,7 @@ def _pokemon(
     species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
     moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
     numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
+    rest_turns = _rest_turns(pokemon, rest_sleep=rest_sleep) if status_clocks else 0
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
         fraction = 0.0
@@ -730,8 +730,8 @@ def _pokemon(
         special_defense=numbers.spd,
         speed=numbers.spe,
         status=_status(pokemon),
-        sleep_turns=_sleep_turns(pokemon) if status_clocks else 0,
-        rest_turns=_rest_turns(pokemon, rest_sleep=rest_sleep) if status_clocks else 0,
+        sleep_turns=(0 if rest_turns > 0 else (_sleep_turns(pokemon) if status_clocks else 0)),
+        rest_turns=rest_turns,
         mega_evolved="mega" in species,
         moves=[
             poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
@@ -1590,7 +1590,7 @@ def _replay_text(battle: object) -> str:
 
 
 def _empty_clock() -> _SideClock:
-    return _SideClock(False, "", 0, "", False, -1, -1, False, "", False, False, False)
+    return _SideClock(False, "", 0, "", False, -1, -1, False, "", False, False, False, frozenset())
 
 
 def _parse_turn(battle: object) -> _TurnParse:
@@ -1648,6 +1648,7 @@ class _Walk:
     must_recharge: dict[str, bool] = field(default_factory=dict)
     truant_loaf: dict[str, bool] = field(default_factory=dict)
     wish_pending: dict[str, bool] = field(default_factory=dict)
+    wish_turn: dict[str, int] = field(default_factory=dict)
     wish_user: dict[str, str] = field(default_factory=dict)
     future_sight_turn: dict[str, int] = field(default_factory=dict)
     future_sight_user: dict[str, str] = field(default_factory=dict)
@@ -1655,6 +1656,7 @@ class _Walk:
     substitute_hit: dict[str, bool] = field(default_factory=dict)
     disable_move: dict[str, str] = field(default_factory=dict)
     rest_sleep: dict[str, bool] = field(default_factory=dict)
+    rest_sleep_species: dict[str, set[str]] = field(default_factory=dict)
     yawn: dict[str, bool] = field(default_factory=dict)
 
 
@@ -1719,12 +1721,16 @@ def _walk_log(log: str) -> _Walk:
             walked.last_move[side] = move
             if move == "wish":
                 walked.wish_pending[side] = True
+                walked.wish_turn[side] = turn
                 walked.wish_user[side] = normalize_name(ident.split(":", 1)[-1])
             elif move == "futuresight":
                 walked.future_sight_turn[side] = turn
                 walked.future_sight_user[side] = normalize_name(ident.split(":", 1)[-1])
-            elif move == "rest":
-                walked.rest_sleep[side] = True
+        elif parts[1] == "-fail" and ident.startswith(f"{side}a:"):
+            if walked.last_move.get(side) == "wish":
+                walked.wish_pending[side] = False
+                walked.wish_turn.pop(side, None)
+                walked.wish_user.pop(side, None)
         elif parts[1] == "cant" and ident.startswith(f"{side}a:"):
             walked.must_recharge[side] = False
             walked.truant_loaf[side] = False
@@ -1732,6 +1738,7 @@ def _walk_log(log: str) -> _Walk:
             effect = normalize_name(parts[3])
             if effect in {"wish", "movewish"}:
                 walked.wish_pending[side] = True
+                walked.wish_turn.setdefault(side, turn)
             elif effect == "substitute":
                 walked.substitute_up[side] = True
                 walked.substitute_hit[side] = False
@@ -1754,14 +1761,24 @@ def _walk_log(log: str) -> _Walk:
                 walked.yawn[side] = False
             elif effect in {"wish", "movewish"}:
                 walked.wish_pending[side] = False
+            elif effect in {"futuresight", "movefuturesight"}:
+                attacker = "p2" if side == "p1" else "p1"
+                walked.future_sight_turn.pop(attacker, None)
+                walked.future_sight_user.pop(attacker, None)
         elif parts[1] == "-heal" and any("wish" in normalize_name(part) for part in parts[3:]):
             # Wish heals the recipient, which may have switched in.
             walked.wish_pending[side] = False
         elif parts[1] == "-status" and len(parts) > 3 and parts[3] == "slp":
             if any("rest" in normalize_name(part) for part in parts[4:]):
                 walked.rest_sleep[side] = True
+                walked.rest_sleep_species.setdefault(side, set()).add(
+                    normalize_name(ident.split(":", 1)[-1])
+                )
         elif parts[1] in {"-curestatus", "faint"}:
-            walked.rest_sleep[side] = False
+            species = normalize_name(ident.split(":", 1)[-1])
+            walked.rest_sleep_species.setdefault(side, set()).discard(species)
+            if not walked.rest_sleep_species.get(side):
+                walked.rest_sleep[side] = False
     return walked
 
 
@@ -1811,8 +1828,14 @@ def _side_clock(battle: object, walked: _Walk, side: str, *, ours_side: bool) ->
     disable = _has_effect(active, "disable") or bool(walked.disable_move.get(side, ""))
     torment = _has_effect(active, "torment")
     disable_move = walked.disable_move.get(side, "") or walked.last_move.get(side, "")
-    rest_sleep = bool(walked.rest_sleep.get(side, False))
+    rest_species = frozenset(walked.rest_sleep_species.get(side, set()))
+    active_species = normalize_name(str(getattr(active, "species", "") or ""))
+    rest_sleep = active_species in rest_species
     wish_pending = bool(walked.wish_pending.get(side, False))
+    wish_turn = walked.wish_turn.get(side, 0)
+    turn = _battle_turn(battle)
+    if wish_pending and (wish_turn <= 0 or turn > wish_turn + 1 or turn <= wish_turn):
+        wish_pending = False
     fs_user_side = side
     fs_turn = walked.future_sight_turn.get(fs_user_side, 0)
     fs_user = walked.future_sight_user.get(fs_user_side, "")
@@ -1820,14 +1843,12 @@ def _side_clock(battle: object, walked: _Walk, side: str, *, ours_side: bool) ->
     # Future Sight is stored on the attacking side. The target holds the effect.
     other = getattr(battle, "opponent_active_pokemon" if ours_side else "active_pokemon", None)
     target_counter = _effect_counter(other, "futuresight")
-    if fs_turn or target_counter is not None:
-        turn = _battle_turn(battle)
-        if target_counter is not None and target_counter > 0:
-            fs_turns = max(1, min(3, 3 - target_counter))
-        elif fs_turn:
-            fs_turns = max(1, min(3, 3 - max(0, turn - fs_turn)))
-        if fs_turns <= 0:
-            fs_turns = 0
+    if fs_turn:
+        remaining = 3 - max(0, turn - fs_turn)
+        fs_turns = remaining if remaining >= 1 else 0
+    elif target_counter is not None and target_counter > 0:
+        remaining = 3 - target_counter
+        fs_turns = remaining if remaining >= 1 else 0
     return _SideClock(
         wish_pending,
         walked.wish_user.get(side, ""),
@@ -1841,6 +1862,7 @@ def _side_clock(battle: object, walked: _Walk, side: str, *, ours_side: bool) ->
         torment,
         bool(walked.substitute_hit.get(side, False)),
         rest_sleep,
+        rest_species,
     )
 
 
@@ -1870,17 +1892,18 @@ def _future_sight_pair(clock: _SideClock | None, party: list[object]) -> tuple[i
     return (clock.future_sight_turns, index)
 
 
-def _bench_rest_sleep(pokemon: object, parsed: _TurnParse | None, *, pad: bool) -> bool:
+def _mon_rest_sleep(pokemon: object, parsed: _TurnParse | None, *, pad: bool) -> bool:
+    if pokemon is None:
+        return False
     if parsed is None:
         return False
     clock = parsed.opp if pad else parsed.our
     species = normalize_name(str(getattr(pokemon, "species", "") or ""))
-    last = getattr(pokemon, "last_move", None)
-    if normalize_name(getattr(last, "id", "") or "") == "rest":
-        return True
-    return clock.rest_sleep and species == normalize_name(
-        str(getattr(pokemon, "species", "") or "")
-    )
+    return species in clock.rest_sleep_species
+
+
+def _bench_rest_sleep(pokemon: object, parsed: _TurnParse | None, *, pad: bool) -> bool:
+    return _mon_rest_sleep(pokemon, parsed, pad=pad)
 
 
 def _weather_start_from_log(log: str, battle: object) -> tuple[int, bool]:

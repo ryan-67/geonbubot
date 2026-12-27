@@ -124,14 +124,16 @@ def test_status_clocks_copy_sleep_and_toxic_counters() -> None:
     battle.opponent_active_pokemon.status_counter = 3
     state = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
     assert state.side_one.pokemon[0].status.lower() == "sleep"
-    assert state.side_one.pokemon[0].sleep_turns == 2
+    # Rest sleep uses rest_turns only. sleep_turns stays 0.
+    assert state.side_one.pokemon[0].sleep_turns == 0
     # Rest clock 3 on the request after Rest; counter 2 means one turn left.
     assert state.side_one.pokemon[0].rest_turns == 1
     assert state.side_two.side_conditions.toxic_count == 3
 
     battle.active_pokemon.status_counter = 4
     capped = _state(poke_engine, battle, load_sets(), "", None, status_clocks=True)
-    assert capped.side_one.pokemon[0].sleep_turns == 3
+    assert capped.side_one.pokemon[0].sleep_turns == 0
+    assert capped.side_one.pokemon[0].rest_turns == 1
     poke_engine.mcts(capped, 40, 0, 1)
 
 
@@ -144,6 +146,7 @@ def test_wish_and_yawn_are_copied_into_the_engine_state() -> None:
     battle.active_pokemon.effects = {"yawn": 0}
     battle.replay_log = "\n".join(
         [
+            "|turn|1",
             "|move|p1a: Blissey|Wish",
             "|-start|p1a: Blissey|move: Wish",
             "|-start|p1a: Blissey|move: Yawn",

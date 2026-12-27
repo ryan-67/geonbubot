@@ -177,6 +177,124 @@ def test_rest_sleep_is_tracked_for_the_active_slot() -> None:
     assert parsed.our_last_move == "rest"
 
 
+def test_future_sight_clears_on_end_and_expires_after_three_turns() -> None:
+    landed = _parse_messages(
+        _after(
+            ["", "move", "p2a: Espeon", "Future Sight"],
+            ["", "-start", "p1a: Vaporeon", "move: Future Sight"],
+            ["", "move", "p1a: Vaporeon", "Scald"],
+            ["", "-damage", "p2a: Espeon", "180/250"],
+            ["", "turn", "2"],
+            ["", "move", "p1a: Vaporeon", "Scald"],
+            ["", "-damage", "p2a: Espeon", "110/250"],
+            ["", "move", "p2a: Espeon", "Psychic"],
+            ["", "-damage", "p1a: Vaporeon", "220/300"],
+            ["", "turn", "3"],
+            ["", "move", "p1a: Vaporeon", "Scald"],
+            ["", "-damage", "p2a: Espeon", "40/250"],
+            ["", "move", "p2a: Espeon", "Psychic"],
+            ["", "-damage", "p1a: Vaporeon", "140/300"],
+            ["", "-end", "p1a: Vaporeon", "move: Future Sight"],
+            ["", "-damage", "p1a: Vaporeon", "40/300"],
+            ["", "turn", "4"],
+        )
+    )
+    cleared = _parse_turn(landed)
+    assert cleared.opp.future_sight_turns == 0
+
+    stale = SimpleNamespace(
+        player_role="p1",
+        turn=5,
+        weather=None,
+        replay_log="\n".join(
+            [
+                "|turn|1",
+                "|move|p2a: Espeon|Future Sight",
+                "|turn|5",
+            ]
+        ),
+        active_pokemon=SimpleNamespace(effects={}, species="vaporeon"),
+        opponent_active_pokemon=SimpleNamespace(effects={}, species="espeon"),
+    )
+    expired = _parse_turn(stale)
+    assert expired.opp.future_sight_turns == 0
+
+
+def test_wish_fails_and_expires_without_a_heal() -> None:
+    failed = _parse_messages(
+        _after(
+            ["", "move", "p1a: Vaporeon", "Wish"],
+            ["", "-fail", "p1a: Vaporeon"],
+            ["", "move", "p2a: Espeon", "Psychic"],
+            ["", "-damage", "p1a: Vaporeon", "220/300"],
+            ["", "turn", "2"],
+        )
+    )
+    assert _parse_turn(failed).our.wish_pending is False
+
+    expired = _parse_messages(
+        _after(
+            ["", "move", "p1a: Vaporeon", "Wish"],
+            ["", "-start", "p1a: Vaporeon", "move: Wish"],
+            ["", "move", "p2a: Espeon", "Psychic"],
+            ["", "turn", "2"],
+            ["", "move", "p1a: Vaporeon", "Scald"],
+            ["", "move", "p2a: Espeon", "Psychic"],
+            ["", "turn", "3"],
+        )
+    )
+    assert _parse_turn(expired).our.wish_pending is False
+
+
+def test_rest_sleep_tracks_species_not_the_active_slot() -> None:
+    battle = _parse_messages(
+        [
+            ["", "player", "p1", "probe", "", ""],
+            ["", "player", "p2", "opp", "", ""],
+            ["", "switch", "p1a: Snorlax", "Snorlax, L80, F", "200/400"],
+            ["", "switch", "p2a: Breloom", "Breloom, L80, F", "250/250"],
+            ["", "turn", "1"],
+            ["", "move", "p2a: Breloom", "Spore"],
+            ["", "-status", "p1a: Snorlax", "slp"],
+            ["", "turn", "2"],
+            ["", "switch", "p1a: Blissey", "Blissey, L80, F", "400/400"],
+            ["", "move", "p2a: Breloom", "Mach Punch"],
+            ["", "-damage", "p1a: Blissey", "360/400"],
+            ["", "turn", "3"],
+            ["", "move", "p1a: Blissey", "Rest"],
+            ["", "-fail", "p1a: Blissey"],
+            ["", "turn", "4"],
+            ["", "move", "p1a: Blissey", "Rest"],
+            ["", "-status", "p1a: Blissey", "slp", "[from] move: Rest"],
+            ["", "-heal", "p1a: Blissey", "400/400 slp", "[from] move: Rest"],
+            ["", "turn", "5"],
+            ["", "switch", "p1a: Snorlax", "Snorlax, L80, F", "340/400 slp"],
+            ["", "turn", "6"],
+        ]
+    )
+    parsed = _parse_turn(battle)
+    assert "snorlax" not in parsed.our.rest_sleep_species
+    assert "blissey" in parsed.our.rest_sleep_species
+    assert parsed.our.rest_sleep is False
+
+    cured = _parse_messages(
+        [
+            ["", "player", "p1", "probe", "", ""],
+            ["", "player", "p2", "opp", "", ""],
+            ["", "switch", "p1a: Blissey", "Blissey, L80, F", "200/400"],
+            ["", "switch", "p2a: Breloom", "Breloom, L80, F", "250/250"],
+            ["", "turn", "1"],
+            ["", "move", "p1a: Blissey", "Rest"],
+            ["", "-status", "p1a: Blissey", "slp", "[from] move: Rest"],
+            ["", "-heal", "p1a: Blissey", "400/400 slp", "[from] move: Rest"],
+            ["", "turn", "2"],
+            ["", "-curestatus", "p1a: Blissey", "slp", "[msg]"],
+            ["", "turn", "3"],
+        ]
+    )
+    assert "blissey" not in _parse_turn(cured).our.rest_sleep_species
+
+
 def test_parse_turn_still_reads_last_move_after_a_switch() -> None:
     battle = SimpleNamespace(
         player_role="p1",

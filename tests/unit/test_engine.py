@@ -441,3 +441,102 @@ def test_disable_and_torment_volatiles_are_not_enforced() -> None:
     )
     locked_choices = {row.move_choice for row in poke_engine.mcts(locked, 40, 0, 1).s1}
     assert "shadowball" not in locked_choices
+
+
+def test_rest_sleep_sends_rest_turns_without_sleep_turns() -> None:
+    import poke_engine
+
+    from geonbubot.data.sets import load_sets
+    from geonbubot.engine.native import _state
+
+    battle = _rest_battle()
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mon = state.side_one.pokemon[0]
+    assert str(mon.status).lower() == "sleep"
+    assert mon.rest_turns == 3
+    assert mon.sleep_turns == 0
+    woke_path = poke_engine.State(
+        side_one=poke_engine.Side(
+            pokemon=[
+                _plain(
+                    "snorlax",
+                    ("bodyslam", "earthquake", "rest", "sleeptalk"),
+                    status="sleep",
+                    rest_turns=1,
+                    sleep_turns=0,
+                )
+            ]
+        ),
+        side_two=poke_engine.Side(
+            pokemon=[_plain("chansey", ("tackle", "softboiled", "wish", "protect"))]
+        ),
+    )
+    woke = woke_path.apply_instructions(
+        poke_engine.generate_instructions(woke_path, "bodyslam", "tackle")[0]
+    )
+    assert "sleep" not in str(woke.side_one.pokemon[0].status).lower()
+
+
+def _rest_battle() -> object:
+    from types import SimpleNamespace
+
+    snorlax = SimpleNamespace(
+        species="snorlax",
+        current_hp=340,
+        max_hp=400,
+        current_hp_fraction=0.85,
+        fainted=False,
+        level=80,
+        types=("normal", "typeless"),
+        item=None,
+        ability=None,
+        status="slp",
+        status_counter=0,
+        boosts={},
+        stats={"hp": 400, "atk": 100, "def": 100, "spa": 100, "spd": 100, "spe": 100},
+        moves={"bodyslam": SimpleNamespace(id="bodyslam", current_pp=16)},
+        last_move=SimpleNamespace(id="rest"),
+        protect_counter=0,
+        effects={},
+    )
+    breloom = SimpleNamespace(
+        species="breloom",
+        current_hp=250,
+        max_hp=250,
+        current_hp_fraction=1.0,
+        fainted=False,
+        level=80,
+        types=("grass", "fighting"),
+        item=None,
+        ability=None,
+        status=None,
+        boosts={},
+        stats={"hp": 250, "atk": 100, "def": 100, "spa": 100, "spd": 100, "spe": 100},
+        moves={"machpunch": SimpleNamespace(id="machpunch", current_pp=16)},
+        last_move=None,
+        protect_counter=0,
+        effects={},
+    )
+    return SimpleNamespace(
+        active_pokemon=snorlax,
+        opponent_active_pokemon=breloom,
+        team={"a": snorlax},
+        opponent_team={"b": breloom},
+        side_conditions={},
+        opponent_side_conditions={},
+        weather=None,
+        fields={},
+        turn=2,
+        player_role="p1",
+        replay_log="\n".join(
+            [
+                "|switch|p1a: Snorlax|Snorlax, L80, F|200/400",
+                "|switch|p2a: Breloom|Breloom, L80, F|250/250",
+                "|turn|1",
+                "|move|p1a: Snorlax|Rest",
+                "|-status|p1a: Snorlax|slp|[from] move: Rest",
+                "|-heal|p1a: Snorlax|400/400 slp|[from] move: Rest",
+                "|turn|2",
+            ]
+        ),
+    )
