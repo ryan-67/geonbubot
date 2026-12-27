@@ -38,7 +38,14 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | Truant loaf | Replay last slot `|move|` with Truant | `truant` volatile. poke-env 0.17.0 has no Truant effect |
 | Types | Current `pokemon.types` | Current types |
 | Base types | Pinned species types | Original types, so Protean and Color Change can revert |
-| Sleep / Toxic clocks | `status_counter` | Sent only when `status_clocks=True`. Default stays off |
+| Sleep / Toxic / Rest clocks | `status_counter`, Rest from last move or replay | Sent by default. Rest uses the engine 3-2-1 clock |
+| Wish | Replay `|move|...|Wish` until the Wish heal | `Side.wish = (1, user max HP / 2)` |
+| Future Sight | Replay `|move|...|Future Sight` and the target's poke-env counter | `Side.future_sight = (turns, user index)`. Hits when turns is 1 |
+| Yawn | poke-env `YAWN` or replay `|-start|...|Yawn` | `yawn` volatile with duration 1, so sleep lands this residual |
+| Taunt / Encore duration | poke-env effect counter | Duration 0 on the first locked request, then 1, then 2 |
+| Disable / Torment | Replay Disable move, or last used move | The locked slot is `disabled`. The gen6 engine does not enforce those volatiles |
+| Substitute HP | Fresh doll, or `|-activate| Substitute` | Quarter max HP, or one tenth after a hit |
+| Accuracy / evasion | `pokemon.boosts` | `accuracy_boost` and `evasion_boost` |
 
 ### Clock storage in poke-env 0.17.0
 
@@ -112,25 +119,18 @@ removes Truant, and the following turn can move.
 poke-env `status_counter` counts SLEEP and TOXIC only. Sleep starts at 0 on
 the request after the Pokémon falls asleep and increments when it tries to
 move. Toxic increments at end of turn and resets to 0 on switch-out.
-`status_clocks` stays `False` by default. The 2026-12 status-clock experiment
-was not promoted.
+
+The 2026-12 status-clock experiment stayed off because Rest was mapped as
+`2, 1, 0`. Gen6 poke-engine Rest starts at 3, stays asleep at 2, and wakes
+at 1. Sending 2 on the request after Rest made the search wake a turn early.
+The Rest clock is now `3 - status_counter`, and live search sends the sleep,
+Rest, and Toxic counters.
 
 ## Gaps
 
-- Substitute HP is sent as one quarter of max HP. poke-env records that a
-  substitute is up and does not record remaining substitute HP. A 250 ms
-  Gliscor MCTS probe scored Toxic first both when the sub was sent as 70
-  HP and when it was sent as 10 HP, so that gap did not flip Protect to
-  the top line in that position.
-- Wish and Future Sight are not reconstructed. poke-env 0.17.0 does not keep
-  Wish as a side condition, and Future Sight turns are not a public clock
-  `native.py` can copy. The engine `Side.wish` field therefore stays
-  `(0, 0)` unless a later mapper fills it.
-- In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
-  Protect volatile and the consecutive counter. King's Shield applies
-  `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That
-  block is an engine gap. `native.py` still copies `protect_counter`
-  after a King's Shield click, because poke-env counts that move.
+- Substitute remaining HP is still approximate. poke-env records that a
+  substitute is up and does not record remaining substitute HP. After
+  `|-activate| Substitute`, search sends one tenth of max HP.
 - Hidden opponent items and abilities are still sampled from the pinned set.
 - Unrevealed bench species are padded. `hidden_teams` samples from the replay
   prior when that flag is on.
@@ -138,25 +138,32 @@ was not promoted.
   simulator the smoke battle uses.
 - If the extension is not installed, search returns the one-ply action and
   does not raise.
+- In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
+  Protect volatile and the consecutive counter. King's Shield applies
+  `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That
+  block is an engine gap. `native.py` still copies `protect_counter`
+  after a King's Shield click, because poke-env counts that move.
 
-## Wish, 2026-12-26
+## Gen6 poke-engine 0.0.48 field check, 2026-12-27
 
-Checked against poke-env 0.17.0 and the gen6 `poke-engine` 0.0.48 build.
-A scripted protocol `|move|p1a: Vaporeon|Wish` then
-`|-start|p1a: Vaporeon|move: Wish` left `battle.side_conditions` empty.
-poke-env logged `Unexpected effect 'WISH'` and stored `Effect.UNKNOWN`.
-The later `|-heal|...|[from] move: Wish` line did not create a Wish clock
-or a Wish HP amount. poke-env has no `wish` attribute on `Battle` or
-`Pokemon`.
+Checked against the installed gen6 build with `generate_instructions` and a
+40 ms MCTS probe.
 
-`native.py` therefore cannot copy Wish turn or HP from poke-env fields.
-The replay log still keeps the `|move|...|Wish`, `|-start|...|move: Wish`,
-and `|-heal|...|[from] move: Wish` lines, the same source already used
-for recharge and Truant. poke-engine `Side.wish` is `(turns, amount)` and
-can be passed when constructing a `Side`; the Python object does not
-allow assigning `side.wish` after construction.
+| Field | Honored in simulation |
+| --- | --- |
+| `Side.wish` turns and heal amount | Yes. `(1, amount)` heals this residual. `(2, amount)` only decrements |
+| `Side.future_sight` | Yes. Turns 1 damages the defender. Turns 2 or 3 only decrement |
+| Doom Desire | Immediate damage in this gen6 build. It does not use the Future Sight clock |
+| Yawn volatile | Yes, if duration is 0 or 1. Duration 2 panics |
+| Taunt volatile and duration | Yes. Status moves leave the root set. Duration 3 panics |
+| Encore volatile | Yes, when `last_used_move` is a slot. Duration 0 already locks |
+| Disable / Torment volatiles | Applied, but the locked move stays legal unless `Move.disabled` is set |
+| Substitute HP | Yes. A 0 HP doll does not block Ice Shard |
+| `sleep_turns`, `rest_turns`, `toxic_count` | Yes. Sleep 4 and Rest 4 panic MCTS |
 
-A small follow-up PR should wire `Side.wish` from that replay log. This
-note does not change live search.
+poke-env 0.17.0 still logs `Unexpected effect 'WISH'` and stores
+`Effect.UNKNOWN`. `_parse_turn` reads the replay log once and fills Wish,
+Future Sight, Yawn, Disable, Substitute hits, Rest, recharge, Truant, last
+moves, and weather before any belief world is built.
 
 Foul Play is not vendored. It remains an optional external program.
