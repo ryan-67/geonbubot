@@ -545,3 +545,62 @@ poke-env 0.17.0 also records Yawn and Future Sight as effects, and
 the default-off toxic counter. Foul Play's mapper already sends Wish,
 Future Sight, Yawn, and those durations into poke-engine. Wiring Wish
 from the replay log is the smallest documented gap.
+
+## State fidelity mapper, 2026-12-27
+
+Date: 2026-12-27. The challenger is `a4260d6` on top of `af85349`.
+Learning was off. Live search stayed 12 belief worlds at 400 ms.
+`native.py` now parses Wish, Future Sight, Yawn, Taunt, Encore,
+Disable, Torment, Substitute hits, and Rest from one replay-log walk
+per turn, and it sends the gen6 poke-engine 0.0.48 fields that
+changed simulation. Status clocks are on. Games were
+`gen6randombattle` on a loopback Showdown server. There were no ties,
+forfeits, or `|error|` lines. The interval is the same 95% Wilson
+interval as the tables above.
+
+Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. Each Foul Play row is 50 games against that same process
+setup. The `af85349` row is the same-session control.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+| `af85349` | Foul Play | 50 | 23 | 27 | 0.460 | 0.330-0.596 | 56.2 |
+| `a4260d6` | Foul Play | 50 | 19 | 31 | 0.380 | 0.259-0.518 | 70.4 |
+| `a4260d6` | simple-heuristics | 50 | 45 | 5 | 0.900 | 0.786-0.957 | 103.9 |
+| `a4260d6` | max-damage | 50 | 50 | 0 | 1.000 | 0.929-1.000 | 30.6 |
+
+The Foul Play intervals overlap. The challenger won 19 games against
+23 for `af85349`. This 50-game sample does not show a Foul Play gain.
+SimpleHeuristics stayed at 0.900, above the 0.85 gate. Max-damage
+stayed at 1.000, above the 0.95 gate. The SimpleHeuristics interval
+still includes values under 0.85. No public ladder game was played.
+
+The saved logs from that same session averaged 30.2 turns for
+`af85349` and 29.4 turns for `a4260d6`.
+
+## State fidelity clock fixes, 2026-12-27
+
+Date: 2026-12-27. The challenger is `6abece5`. Future Sight now
+clears on `|-end|` and expires when `turn - start >= 3`. Wish stays
+pending only on the next request, and a failed Wish is ignored. Rest
+sleep is tracked per species from `|-status|...|slp|[from] move: Rest`.
+Rest sleep sends `rest_turns` and leaves `sleep_turns` at 0. Same
+Foul Play commit and search settings as the table above. Learning
+was off. Live search stayed 12 worlds at 400 ms. There were no ties,
+forfeits, or `|error|` lines.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `6abece5` | Foul Play | 50 | 21 | 29 | 0.420 | 0.294-0.558 | 102.5 | 34.2 |
+| `6abece5` | simple-heuristics | 50 | 47 | 3 | 0.940 | 0.838-0.979 | 115.6 | 20.8 |
+| `6abece5` | max-damage | 50 | 50 | 0 | 1.000 | 0.929-1.000 | 31.4 | |
+
+The Foul Play interval overlaps both the `af85349` 0.330-0.596
+interval and the `a4260d6` 0.259-0.518 interval. The point estimate
+is 21 wins, against 23 and 19. Mean turns rose from 29.4 to 34.2, and
+mean seconds per game rose from 70.4 to 102.5. SimpleHeuristics
+stayed at 0.940, above 0.85. Max-damage stayed at 1.000, above 0.95.
+The SimpleHeuristics interval still includes values under 0.85. No
+public ladder game was played. Max-damage turns were not saved.
