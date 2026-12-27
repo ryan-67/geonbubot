@@ -164,6 +164,10 @@ Checked against the installed gen6 build with `generate_instructions` and a
 poke-env 0.17.0 still logs `Unexpected effect 'WISH'` and stores
 `Effect.UNKNOWN`. `_parse_turn` reads the replay log once and fills Wish,
 Future Sight, Yawn, Disable, Substitute hits, Rest, recharge, Truant, last
-moves, and weather before any belief world is built.
+moves, and weather before any belief world is built. Future Sight clears
+on `|-end|...|move: Future Sight` and is not left at 1 turn after it
+lands. Wish is pending only on the request after a successful Wish. Rest
+sleep is recorded from `|-status|...|slp|[from] move: Rest` and cleared
+when that Pokémon is cured or faints.
 
 Foul Play is not vendored. It remains an optional external program.

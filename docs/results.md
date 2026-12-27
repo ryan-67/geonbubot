@@ -576,3 +576,31 @@ The Foul Play intervals overlap. The challenger won 19 games against
 SimpleHeuristics stayed at 0.900, above the 0.85 gate. Max-damage
 stayed at 1.000, above the 0.95 gate. The SimpleHeuristics interval
 still includes values under 0.85. No public ladder game was played.
+
+The saved logs from that same session averaged 30.2 turns for
+`af85349` and 29.4 turns for `a4260d6`.
+
+## State fidelity clock fixes, 2026-12-27
+
+Date: 2026-12-27. The challenger is `6abece5`. Future Sight now
+clears on `|-end|` and expires when `turn - start >= 3`. Wish stays
+pending only on the next request, and a failed Wish is ignored. Rest
+sleep is tracked per species from `|-status|...|slp|[from] move: Rest`.
+Rest sleep sends `rest_turns` and leaves `sleep_turns` at 0. Same
+Foul Play commit and search settings as the table above. Learning
+was off. Live search stayed 12 worlds at 400 ms. There were no ties,
+forfeits, or `|error|` lines.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `6abece5` | Foul Play | 50 | 21 | 29 | 0.420 | 0.294-0.558 | 102.5 | 34.2 |
+| `6abece5` | simple-heuristics | 50 | 47 | 3 | 0.940 | 0.838-0.979 | 115.6 | 20.8 |
+| `6abece5` | max-damage | 50 | 50 | 0 | 1.000 | 0.929-1.000 | 31.4 | |
+
+The Foul Play interval overlaps both the `af85349` 0.330-0.596
+interval and the `a4260d6` 0.259-0.518 interval. The point estimate
+is 21 wins, against 23 and 19. Mean turns rose from 29.4 to 34.2, and
+mean seconds per game rose from 70.4 to 102.5. SimpleHeuristics
+stayed at 0.940, above 0.85. Max-damage stayed at 1.000, above 0.95.
+The SimpleHeuristics interval still includes values under 0.85. No
+public ladder game was played. Max-damage turns were not saved.
