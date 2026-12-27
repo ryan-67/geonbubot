@@ -132,9 +132,20 @@ def protect_action_id(action: str) -> str | None:
     """Normalized protect-like move id, or ``None`` when the order is something else."""
     parts = action.strip().lower().replace("_", "").split()
     if len(parts) >= 3 and parts[0] == "/choose" and parts[1] == "move":
-        ident = "".join(ch for ch in "".join(parts[2:]) if ch.isalnum())
+        tokens = [
+            ident
+            for part in parts[2:]
+            if (ident := "".join(ch for ch in part if ch.isalnum())) and ident != "mega"
+        ]
+        if not tokens:
+            return None
+        ident = "".join(tokens)
+        if ident.endswith("mega") and ident[: -len("mega")] in _PROTECT_MOVES:
+            ident = ident[: -len("mega")]
         return ident if ident in _PROTECT_MOVES else None
     ident = "".join(ch for ch in action.casefold() if ch.isalnum())
+    if ident.endswith("mega") and ident[: -len("mega")] in _PROTECT_MOVES:
+        ident = ident[: -len("mega")]
     return ident if ident in _PROTECT_MOVES else None
 
 
@@ -718,11 +729,12 @@ def _move_category(ident: str) -> MoveCategory | None:
 
 
 def _constrain_opponent_moves(poke_engine: object, state: object, keep_move: str) -> object:
-    """Rebuild ``state`` with opponent damaging moves disabled.
+    """Rebuild ``state`` so the opponent active keeps ``keep_move`` and switches.
 
-    ``keep_move`` stays enabled. Status, setup, and switches stay legal so the
-    tree can still choose a non-damaging line. This is the documented
-    replacement for a missing forced-choice API.
+    ``_disable_damaging`` turns off every other damaging move and every other
+    status or setup move on the active Pokémon. ``keep_move`` stays enabled.
+    Switches stay legal. Bench Pokémon keep their current disabled flags.
+    This is the documented replacement for a missing forced-choice API.
     """
     side = getattr(state, "side_two", None)
     if side is None:

@@ -482,3 +482,66 @@ A 2026-12-26 bounded check on the same external Foul Play commit
 finished 4-5 in nine games before a 20-minute wall. Mean time was
 112.1 s/game. That check is not a champion row. Details are in
 `docs/diagnosis.md`.
+
+## Search allocation screen, 2026-12-27
+
+Date: 2026-12-27. Player code was `d4c121f` plus the Protect-replay
+nits in this change. Learning was off. Live defaults stayed 12 belief
+worlds at 400 ms. Games were `gen6randombattle` on a loopback Showdown
+server against external Foul Play at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. Each screen is 25 games. There were no ties. The interval is
+the same 95% Wilson interval as the tables above. These 25-game rows
+are a screen, not a champion remeasure.
+
+A mid-game synthetic position, four process-pool workers, three repeats:
+
+| Worlds | ms/world | Unique worlds | Mean wall s | Mean visits/world | Ideal wall s |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 400 | 12 | 1.558 | 154806 | 1.200 |
+| 6 | 800 | 6 | 1.990 | 291333 | 1.600 |
+| 4 | 1200 | 4 | 1.547 | 423417 | 1.200 |
+| 3 | 1600 | 3 | 2.039 | 545222 | 1.600 |
+
+Serial visits on that same position were 152000 at 400 ms, 289000 at
+800 ms, 404000 at 1200 ms, and 497000 at 1600 ms. Two workers made
+12 x 400 ms take 2.986 s and 4 x 1200 ms take 3.028 s.
+
+World uniqueness on three synthetic positions:
+
+| Position | 12 worlds built | Unique | Duplicate share |
+| --- | ---: | ---: | ---: |
+| turn 1, one revealed opponent | 12 | 12 | 0.000 |
+| turn 12, three revealed, one remaining role | 12 | 12 | 0.000 |
+| turn 28, six revealed, one remaining role | 12 | 1 | 0.917 |
+
+The salt on unrevealed padding keeps early and mid-game worlds distinct
+even when only one role remains. Once the party is fully revealed,
+repeated roles collapse to one engine state. `_expand_worlds` still
+schedules 12 searches of that state. `mcts_pick` averages each world's
+visit mean with the role weight. It does not pick by visit count.
+
+| Candidate | Games | Wins | Losses | Win rate | 95% CI | Mean s/game |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| 12 x 400 ms, baseline | 25 | 10 | 15 | 0.400 | 0.234-0.593 | 81.1 |
+| 4 x 1200 ms | 25 | 9 | 16 | 0.360 | 0.202-0.555 | 83.4 |
+| 6 x 800 ms | 25 | 7 | 18 | 0.280 | 0.143-0.476 | 75.3 |
+| 12 x 400 ms, dedupe identical worlds and give leftover time to the survivors, cap 1600 ms | 25 | 10 | 15 | 0.400 | 0.234-0.593 | 85.5 |
+
+The 4 x 1200, 6 x 800, and dedupe intervals all overlap the baseline
+0.234-0.593. The point estimates are 9, 7, and 10 wins against 10.
+No candidate beat the baseline, so the live default stays 12 worlds at
+400 ms. A 50-100 game confirmation was not run. SimpleHeuristics and
+max-damage were not replayed, because the chooser did not change.
+3 x 1600 ms was profiled and not match-screened: it leaves one of four
+workers idle, and the deeper 4-world and 6-world splits already failed
+to beat 12 x 400 ms.
+
+The next concrete change is state fidelity, not another split of the
+same search budget. `native.py` still leaves `Side.wish` at `(0, 0)`.
+poke-env 0.17.0 also records Yawn and Future Sight as effects, and
+`native.py` does not copy those clocks, taunt/encore durations, or
+the default-off toxic counter. Foul Play's mapper already sends Wish,
+Future Sight, Yawn, and those durations into poke-engine. Wiring Wish
+from the replay log is the smallest documented gap.

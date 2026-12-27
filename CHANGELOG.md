@@ -10,10 +10,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Fixed
 
 - Native search keeps a recharge turn and a Truant loaf turn inside MCTS. A recharge request used to return nothing, and poke-env's `must_recharge` flag stayed set after the recharge.
+- Protect replay treats `/choose move protect mega` as Protect, and the opponent-constraint docstring matches the status/setup disable path.
 
 ### Changed
 
 - Protect replay keeps the opponent root visit map and records a documented status/setup counterfactual. Live search picks are unchanged.
+- The 2026-12-27 search-allocation screen is in `docs/results.md`. Twelve worlds at 400 ms stays the live default.
 
 ## [0.3.0] - 2026-12-18
 

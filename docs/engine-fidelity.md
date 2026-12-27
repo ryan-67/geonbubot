@@ -126,6 +126,18 @@ was not promoted.
   Wish as a side condition, and Future Sight turns are not a public clock
   `native.py` can copy. The engine `Side.wish` field therefore stays
   `(0, 0)` unless a later mapper fills it.
+- In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
+  Protect volatile and the consecutive counter. King's Shield applies
+  `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That
+  block is an engine gap. `native.py` still copies `protect_counter`
+  after a King's Shield click, because poke-env counts that move.
+- Hidden opponent items and abilities are still sampled from the pinned set.
+- Unrevealed bench species are padded. `hidden_teams` samples from the replay
+  prior when that flag is on.
+- The engine itself is an approximation of Pokémon Showdown. It is not the
+  simulator the smoke battle uses.
+- If the extension is not installed, search returns the one-ply action and
+  does not raise.
 
 ## Wish, 2026-12-26
 
@@ -146,17 +158,5 @@ allow assigning `side.wish` after construction.
 
 A small follow-up PR should wire `Side.wish` from that replay log. This
 note does not change live search.
-- In the gen6 `poke-engine` 0.0.48 build used here, Detect shares the
-  Protect volatile and the consecutive counter. King's Shield applies
-  `KINGSSHIELD`, and a scripted Ice Shard still damaged the user. That
-  block is an engine gap. `native.py` still copies `protect_counter`
-  after a King's Shield click, because poke-env counts that move.
-- Hidden opponent items and abilities are still sampled from the pinned set.
-- Unrevealed bench species are padded. `hidden_teams` samples from the replay
-  prior when that flag is on.
-- The engine itself is an approximation of Pokémon Showdown. It is not the
-  simulator the smoke battle uses.
-- If the extension is not installed, search returns the one-ply action and
-  does not raise.
 
 Foul Play is not vendored. It remains an optional external program.
