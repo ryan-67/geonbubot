@@ -683,3 +683,44 @@ The 50-game hidden-team row is the 16-14 sample plus the next 20
 games, which finished 5-15. Hidden teams stay off. The live chooser
 keeps the mapper and legal-pad fixes. A 100-game confirmation was not
 run. Local gates were not replayed. No public ladder game was played.
+
+## Item and level screens, 2026-12-28
+
+Date: 2026-12-28. Start build is `aac0022`. Learning was off. Live
+search stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Both sides used
+poke-engine 0.0.48 built with the gen6 feature. Foul Play was not
+vendored. There were no ties or `|error|` lines. The interval is the
+same 95% Wilson interval as the tables above.
+
+A 10-game diagnosis on `aac0022` finished 2-8. All 272 decisions used
+native MCTS. There were no fallbacks, exceptions, or rejected orders.
+Mega Evolution was legal on 5 turns and used on 4. Our switch share
+was 94 of 272 decisions. The live state matched our Showdown request
+for stats, HP, and held items, except when the request item was `""`.
+After Knock Off or a consumed White Herb, Sitrus Berry, or Life Orb,
+the mapper treated that empty string as hidden and put the set item
+back on. A second leak kept the previous opponent's item hint, such as
+Porygon2 Eviolite, on the next active. Opponent stats also used the
+pre-mega set level. A stone holder is generated at the mega forme
+level, so Gardevoir at L78 was given L81 stats.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `aac0022` diagnosis | Foul Play | 10 | 2 | 8 | 0.200 | 0.057-0.510 | — | — | — |
+| `2bcfb04` empty item | Foul Play | 30 | 10 | 20 | 0.333 | 0.192-0.512 | 123.0 | 30.8 | 1604592 |
+| `5cab90e` item hint | Foul Play | 30 | 13 | 17 | 0.433 | 0.274-0.608 | 131.6 | 33.2 | 1695976 |
+| `b3c716f` revealed level | Foul Play | 30 | 16 | 14 | 0.533 | 0.361-0.698 | 129.0 | 33.0 | 1782514 |
+| `b3c716f` revealed level | Foul Play | 50 | 25 | 25 | 0.500 | 0.366-0.634 | 132.5 | 34.4 | 1830968 |
+| `d3f030f` mega set | Foul Play | 30 | 10 | 20 | 0.333 | 0.192-0.512 | 139.3 | 37.1 | 1832706 |
+| `42aa875` mega stone | Foul Play | 30 | 14 | 16 | 0.467 | 0.302-0.639 | 118.1 | 31.5 | 1992389 |
+
+The 50-game revealed-level row is the 16-14 sample plus the next 20
+games, which finished 9-11. Combined means are weighted by games. The
+two mega-set screens stayed at
+or under 48% and were reverted. The live chooser keeps the empty-item,
+per-species item hint, and revealed-level fixes. None of these screens
+cleared 55%. A 100-game confirmation was not run. Local gates were not
+replayed. No public ladder game was played.
