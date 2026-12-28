@@ -973,6 +973,39 @@ def test_struggle_is_kept_when_every_known_move_is_spent() -> None:
     assert "tackle" not in moves
 
 
+def test_public_level_selects_the_mega_randbats_set() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import belief_set_key
+
+    snapshot = load_sets()
+    mega = _mon("manectric", 100, ("electric",), ("thunderbolt",))
+    mega.level = 78
+    mega.item = "unknown_item"
+    assert belief_set_key(snapshot, mega) == "manectricmega"
+    base = _mon("manectric", 100, ("electric",), ("thunderbolt",))
+    base.level = 84
+    base.item = "unknown_item"
+    assert belief_set_key(snapshot, base) == "manectric"
+    charizard = _mon("charizard", 100, ("fire", "flying"), ("dragondance", "flareblitz"))
+    charizard.level = 74
+    charizard.item = "unknown_item"
+    assert belief_set_key(snapshot, charizard) == "charizardmegax"
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = mega
+    battle.opponent_team = {"m": mega}
+    state = _state(poke_engine, battle, snapshot, "", None)
+    active = state.side_two.pokemon[0]
+    assert active.id == "manectric"
+    assert active.item == "manectite"
+    assert active.level == 78
+    assert active.mega_evolved is False
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert any(row.move_choice.endswith("-mega") for row in result.s2)
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 

@@ -520,7 +520,8 @@ def _role_weights(
 ) -> list[tuple[str | None, float]]:
     """The heaviest roles for the active opponent, renormalized."""
     active = getattr(battle, "opponent_active_pokemon", None)
-    species = set_species(snapshot, getattr(active, "species", "") or "")
+    mega_open = _mega_open(getattr(battle, "opponent_team", {}), active)
+    species = belief_set_key(snapshot, active, mega_open=mega_open) if active is not None else ""
     if not species:
         return [(None, 1.0)]
     revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
@@ -632,6 +633,7 @@ def _party(
     """
     members: list[object] = []
     revealed: set[str] = set()
+    mega_open = _mega_open(team, active)
     if active is not None:
         revealed.add(set_species(snapshot, getattr(active, "species", "")))
         members.append(
@@ -646,6 +648,7 @@ def _party(
                 legal={"struggle"} if not pad and _only_struggle(battle) else None,
                 status_clocks=status_clocks,
                 rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
+                mega_open=mega_open,
             )
         )
     if isinstance(team, dict):
@@ -653,20 +656,20 @@ def _party(
             revealed.add(set_species(snapshot, getattr(pokemon, "species", "")))
             if pokemon is active:
                 continue
+            set_key = belief_set_key(snapshot, pokemon, mega_open=mega_open)
             members.append(
                 _pokemon(
                     poke_engine,
                     pokemon,
                     snapshot,
                     "",
-                    _heaviest_role(
-                        snapshot, set_species(snapshot, getattr(pokemon, "species", ""))
-                    ),
+                    _heaviest_role(snapshot, set_key),
                     allow_fainted=True,
                     fill=pad,
                     legal=None,
                     status_clocks=status_clocks,
                     rest_sleep=_bench_rest_sleep(pokemon, parsed, pad=pad),
+                    mega_open=mega_open,
                 )
             )
     if pad:
@@ -693,10 +696,12 @@ def _pokemon(
     legal: set[str] | None,
     status_clocks: bool = True,
     rest_sleep: bool = False,
+    mega_open: bool = True,
 ) -> object:
     species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
-    moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
-    numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
+    set_key = belief_set_key(snapshot, pokemon, implied_item=implied_item, mega_open=mega_open)
+    moves = _moves(pokemon, snapshot, set_key, role, fill=fill, legal=legal)
+    numbers = _numbers(pokemon, snapshot, set_key, role, [move for move, _pp in moves])
     rest_turns = _rest_turns(pokemon, rest_sleep=rest_sleep) if status_clocks else 0
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
@@ -715,8 +720,8 @@ def _pokemon(
         base_types=_base_types(pokemon, species),
         hp=hp,
         maxhp=max(1, numbers.hp),
-        ability=_ability(pokemon, snapshot, species, role),
-        item=_item(pokemon, implied_item, snapshot, species, role),
+        ability=_ability(pokemon, snapshot, set_key, role),
+        item=_item(pokemon, implied_item, snapshot, set_key, role),
         nature="serious",
         attack=numbers.atk,
         defense=numbers.defn,
@@ -762,6 +767,9 @@ def _numbers(
         base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
     set_level, evs, ivs = role_spreads(snapshot, species, role, tuple(moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(moves))
+    # Random-battle levels are public. Mega formes often sit below the base set.
+    if level:
+        set_level = level
     computed = compute_stats(base_map, level=set_level, evs=evs, ivs=ivs)
     return _Nums(
         level=set_level,
@@ -1461,6 +1469,143 @@ def _base_types(pokemon: object, species: str) -> tuple[str, str]:
     if isinstance(raw, list) and raw:
         return _pokedex_types(species)
     return _types(pokemon)
+
+
+def belief_set_key(
+    snapshot: RandbatsSnapshot,
+    pokemon: object,
+    *,
+    implied_item: str = "",
+    mega_open: bool = True,
+) -> str:
+    """Pinned set for a battle Pokémon.
+
+    The generator writes a mega forme onto the team sheet as the base species
+    plus a stone, often at the mega forme's lower level. Search has to look up
+    that mega set or it models Choice Specs Manectric instead of Manectite.
+    The engine id stays the battle species so Mega Evolution can still happen.
+    """
+    if pokemon is None:
+        return "pikachu"
+    battle_id = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
+    if _is_mega_species(battle_id):
+        return battle_id
+    revealed_item = _revealed_item_name(pokemon) or implied_item
+    stone_key = _mega_key_for_stone(snapshot, battle_id, revealed_item)
+    if stone_key:
+        return stone_key
+    moves = {normalize_name(str(getattr(move, "id", move) or "")) for move in _move_values(pokemon)}
+    if "dragonascent" in moves:
+        mega = _mega_keys(snapshot, battle_id)
+        if mega:
+            return mega[0]
+    level = _positive(getattr(pokemon, "level", 0), 0)
+    if level:
+        matched = [
+            key for key in _mega_keys(snapshot, battle_id) if _set_level(snapshot, key) == level
+        ]
+        base_level = _set_level(snapshot, battle_id)
+        if matched and level != base_level:
+            return _pick_mega_key(snapshot, matched, moves)
+    if (
+        mega_open
+        and _mega_keys(snapshot, battle_id)
+        and _only_mega_moves(snapshot, battle_id, moves)
+    ):
+        return _pick_mega_key(snapshot, _mega_keys(snapshot, battle_id), moves)
+    return battle_id
+
+
+def _mega_open(team: object, active: object) -> bool:
+    """True while this side has not shown a Mega Evolution or a mega stone."""
+    seen: list[object] = []
+    if active is not None:
+        seen.append(active)
+    if isinstance(team, dict):
+        seen.extend(team.values())
+    for pokemon in seen:
+        species = normalize_name(str(getattr(pokemon, "species", "") or ""))
+        if _is_mega_species(species):
+            return False
+        item = _revealed_item_name(pokemon)
+        if item and _is_mega_stone(item):
+            return False
+    return True
+
+
+def _revealed_item_name(pokemon: object) -> str:
+    revealed = getattr(pokemon, "item", None)
+    if revealed in (None, "", "unknown_item"):
+        return ""
+    return normalize_name(str(getattr(revealed, "name", revealed)))
+
+
+def _mega_keys(snapshot: RandbatsSnapshot, base: str) -> list[str]:
+    keys: list[str] = []
+    for species_set in snapshot.sets:
+        ident = normalize_name(species_set.species)
+        if ident == base or not _is_mega_species(ident):
+            continue
+        if _base_species(ident) == base:
+            keys.append(ident)
+    return keys
+
+
+def _mega_key_for_stone(snapshot: RandbatsSnapshot, base: str, item: str) -> str:
+    if not item or not _is_mega_stone(item):
+        return ""
+    wanted = normalize_name(item)
+    for key in _mega_keys(snapshot, base):
+        for species_set in snapshot.sets:
+            if normalize_name(species_set.species) != key:
+                continue
+            items = {normalize_name(name) for name in species_set.items}
+            for role in species_set.roles:
+                items.update(normalize_name(name) for name in role.items)
+            if wanted in items:
+                return key
+    return ""
+
+
+def _set_level(snapshot: RandbatsSnapshot, species: str) -> int:
+    for species_set in snapshot.sets:
+        if normalize_name(species_set.species) == species:
+            return int(species_set.level or 0)
+    return 0
+
+
+def _role_move_pool(snapshot: RandbatsSnapshot, species: str) -> set[str]:
+    pool: set[str] = set()
+    for species_set in snapshot.sets:
+        if normalize_name(species_set.species) != species:
+            continue
+        for role in species_set.roles:
+            pool.update(engine_move_id(name) for name in role.moves)
+    return pool
+
+
+def _moves_fit_mega(snapshot: RandbatsSnapshot, keys: list[str], moves: set[str]) -> bool:
+    if not moves:
+        return True
+    return any(moves <= _role_move_pool(snapshot, key) | {"struggle", "recharge"} for key in keys)
+
+
+def _only_mega_moves(snapshot: RandbatsSnapshot, base: str, moves: set[str]) -> bool:
+    if not moves:
+        return False
+    base_pool = _role_move_pool(snapshot, base)
+    return any(move not in base_pool and move not in {"struggle", "recharge"} for move in moves)
+
+
+def _pick_mega_key(snapshot: RandbatsSnapshot, keys: list[str], moves: set[str]) -> str:
+    if len(keys) == 1:
+        return keys[0]
+    ranked = sorted(
+        keys,
+        key=lambda key: len(moves & _role_move_pool(snapshot, key)),
+        reverse=True,
+    )
+    return ranked[0]
 
 
 def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
