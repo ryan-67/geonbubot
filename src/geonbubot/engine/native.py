@@ -1357,9 +1357,6 @@ def _item(
             return "none"
         if revealed != "unknown_item":
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
-        stone = _inferred_mega_stone(snapshot, pokemon)
-        if stone:
-            return stone
     implied_id = normalize_name(implied) if implied else ""
     if implied_id and implied_id in _legal_items(snapshot, species, role):
         return implied_id
@@ -1460,53 +1457,6 @@ def _base_types(pokemon: object, species: str) -> tuple[str, str]:
     if isinstance(raw, list) and raw:
         return _pokedex_types(species)
     return _types(pokemon)
-
-
-def _species_level(snapshot: RandbatsSnapshot, species: str) -> int:
-    for species_set in snapshot.sets:
-        if normalize_name(species_set.species) == species:
-            return int(species_set.level or 0)
-    return 0
-
-
-def _mega_formes(snapshot: RandbatsSnapshot, species: str) -> list[str]:
-    if not species or "mega" in species:
-        return []
-    found: list[str] = []
-    for species_set in snapshot.sets:
-        ident = normalize_name(species_set.species)
-        if "mega" not in ident:
-            continue
-        base = ident.replace("megax", "").replace("megay", "").replace("mega", "")
-        if base == species:
-            found.append(ident)
-    return found
-
-
-def _inferred_mega_stone(snapshot: RandbatsSnapshot, pokemon: object) -> str:
-    """Return the mega stone when the revealed level matches only the mega set.
-
-    Gardevoir at L78 is the mega set. Gardevoir at L81 is not. Gengar is L77
-    either way, so the level does not decide.
-    """
-    species = set_species(snapshot, getattr(pokemon, "species", "") or "")
-    level = _positive(getattr(pokemon, "level", 0), 0)
-    pre_level = _species_level(snapshot, species)
-    if not species or level <= 0 or level == pre_level:
-        return ""
-    matches = [
-        forme
-        for forme in _mega_formes(snapshot, species)
-        if _species_level(snapshot, forme) == level
-    ]
-    if not matches:
-        return ""
-    forme = matches[0]
-    for species_set in snapshot.sets:
-        if normalize_name(species_set.species) != forme or not species_set.items:
-            continue
-        return normalize_name(species_set.items[0])
-    return ""
 
 
 def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
