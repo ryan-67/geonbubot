@@ -1195,6 +1195,25 @@ def test_opponent_mega_keeps_the_mega_forme_in_engine_state() -> None:
     assert mapped.ability == "toughclaws"
 
 
+def test_bench_pokemon_does_not_inherit_the_active_mega_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    golem = Pokemon(6, species="golem")
+    golem.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), gengar)
+    battle.opponent_team = {"c": gengar, "d": golem}
+    battle.replay_log = "|-mega|p2a: Gengar|Gengarite\n|detailschange|p2a: Gengar|Gengar-Mega"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    ids = [mon.id for mon in state.side_two.pokemon if mon.hp > 0]
+    assert "gengarmega" in ids
+    assert "golem" in ids
+    assert ids.count("gengarmega") == 1
+
+
 def test_opponent_battle_formes_use_the_live_forme_id() -> None:
     import poke_engine
     from poke_env.battle.pokemon import Pokemon

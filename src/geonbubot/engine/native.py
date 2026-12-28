@@ -1800,11 +1800,14 @@ def live_species(pokemon: object, battle: object | None = None) -> str:
         copied = _species_matching_battle_stats(pokemon)
         if copied:
             return copied
-    logged = _forme_from_log(pokemon, battle)
-    if logged:
-        return logged
-    if ident == "cherrim" and _sun_is_up(battle):
-        return "cherrimsunshine"
+    # The replay log is slot-wide. A bench Pokemon must not inherit the
+    # active slot's Mega or forme change.
+    if _is_active_pokemon(pokemon, battle):
+        logged = _forme_from_log(pokemon, battle)
+        if logged:
+            return logged
+        if ident == "cherrim" and _sun_is_up(battle):
+            return "cherrimsunshine"
     matched = _forme_matching_bases(pokemon, ident)
     return matched or ident
 
@@ -1860,6 +1863,14 @@ def _forme_from_log(pokemon: object, battle: object | None) -> str:
             if changed:
                 forme = changed
     return forme
+
+
+def _is_active_pokemon(pokemon: object, battle: object | None) -> bool:
+    if battle is None or pokemon is None:
+        return False
+    return pokemon is getattr(battle, "active_pokemon", None) or pokemon is getattr(
+        battle, "opponent_active_pokemon", None
+    )
 
 
 def _pokemon_side(pokemon: object, battle: object) -> str:
