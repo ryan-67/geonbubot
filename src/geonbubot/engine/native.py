@@ -623,7 +623,8 @@ def _party(
     status_clocks: bool = True,
     parsed: _TurnParse | None = None,
 ) -> list[object]:
-    """Alive Pokémon, active first.
+    """Party members, active first. Fainted members stay so a used Mega
+    still blocks a second Mega Evolution.
 
     Missing opponent slots are fainted inside poke-engine, and a fainted
     slot is not a Pokémon. Knocking out the one revealed mon would then
@@ -631,7 +632,6 @@ def _party(
     """
     members: list[object] = []
     revealed: set[str] = set()
-    legal = _legal_moves(battle) if not pad else None
     if active is not None:
         revealed.add(set_species(snapshot, getattr(active, "species", "")))
         members.append(
@@ -643,18 +643,14 @@ def _party(
                 role,
                 allow_fainted=True,
                 fill=pad,
-                legal=legal,
+                legal={"struggle"} if not pad and _only_struggle(battle) else None,
                 status_clocks=status_clocks,
                 rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
             )
         )
-    fainted = 0
     if isinstance(team, dict):
         for pokemon in team.values():
             revealed.add(set_species(snapshot, getattr(pokemon, "species", "")))
-            if getattr(pokemon, "fainted", False):
-                fainted += 1
-                continue
             if pokemon is active:
                 continue
             members.append(
@@ -666,7 +662,7 @@ def _party(
                     _heaviest_role(
                         snapshot, set_species(snapshot, getattr(pokemon, "species", ""))
                     ),
-                    allow_fainted=False,
+                    allow_fainted=True,
                     fill=pad,
                     legal=None,
                     status_clocks=status_clocks,
@@ -674,9 +670,7 @@ def _party(
                 )
             )
     if pad:
-        _pad_unrevealed(
-            poke_engine, snapshot, battle, members, revealed, fainted, salt, plausible=plausible
-        )
+        _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, salt, plausible=plausible)
     if members:
         clock = None
         if parsed is not None:
@@ -732,7 +726,8 @@ def _pokemon(
         status=_status(pokemon),
         sleep_turns=(0 if rest_turns > 0 else (_sleep_turns(pokemon) if status_clocks else 0)),
         rest_turns=rest_turns,
-        mega_evolved="mega" in species,
+        mega_evolved=_is_mega_species(species),
+        weight_kg=_weight_kg(species),
         moves=[
             poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
             for move, pp in moves
@@ -826,9 +821,17 @@ def _side(
         encore=0 if clock is None else max(0, clock.encore_duration),
         taunt=0 if clock is None else max(0, clock.taunt_duration),
         yawn=1 if clock is not None and clock.yawn else 0,
+        lockedmove=1 if "lockedmove" in volatiles else 0,
     )
+    force_switch = bool(ours_side and getattr(battle, "force_switch", False))
+    if pokemon and int(getattr(pokemon[0], "hp", 0) or 0) <= 0:
+        force_switch = True
+    last_move = _last_move_id(active, battle, ours_side=ours_side, parsed=parsed)
     return poke_engine.Side(  # type: ignore[attr-defined]
         pokemon=pokemon,
+        force_switch=force_switch,
+        force_trapped=bool(ours_side and getattr(battle, "trapped", False)),
+        baton_passing=force_switch and last_move == "batonpass",
         last_used_move=locked or "move:none",
         attack_boost=boosts[0],
         defense_boost=boosts[1],
@@ -856,6 +859,13 @@ def _side(
             tailwind=_flag(conditions, "tailwind", turn, duration=4),
         ),
     )
+
+
+def _only_struggle(battle: object) -> bool:
+    """True when Showdown's request offers only Struggle."""
+    raw = getattr(battle, "available_moves", None) or []
+    ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+    return ids == ["struggle"]
 
 
 def _move_values(pokemon: object) -> list[object]:
@@ -924,20 +934,6 @@ def _heaviest_role(snapshot: RandbatsSnapshot, species: str) -> str | None:
             continue
         return max(species_stats.roles, key=lambda item: item.weight).role
     return None
-
-
-def _legal_moves(battle: object) -> set[str] | None:
-    """Moves Showdown currently offers. Empty means a forced switch."""
-    raw = getattr(battle, "available_moves", None)
-    if not raw:
-        return None
-    names = {engine_move_id(getattr(move, "id", "") or "") for move in raw}
-    names.discard("")
-    # Recharge is Showdown's locked pass. The engine models that as the
-    # mustrecharge volatile, and the real moves have to stay on the set
-    # so the tree can use them after the recharge turn.
-    names -= _FORCED_PASS_MOVES
-    return names or None
 
 
 def _apply_switch_prior(jobs: list[tuple[object, float]], battle: object) -> None:
@@ -1040,7 +1036,7 @@ def _sample_hidden(
     raw_freq = _hidden_prior().get("species")
     freq = raw_freq if isinstance(raw_freq, dict) else {}
     taken_bases = {_base_species(species) for species in revealed}
-    mega = any("mega" in species for species in revealed)
+    mega = any(_is_mega_species(species) for species in revealed)
     type_count: Counter[str] = Counter()
     for species in revealed:
         type_count.update(_species_types(species))
@@ -1049,6 +1045,7 @@ def _sample_hidden(
         for species, weight in freq.items()
         if int(weight) > 0
         and species not in revealed
+        and not _is_mega_species(species)
         and _base_species(species) not in taken_bases
         and _pokedex_bases(species) is not None
     ]
@@ -1058,7 +1055,7 @@ def _sample_hidden(
     while len(picked) < need and pool and guard < 800:
         guard += 1
         species = _weighted_pick(rng, pool)
-        if mega and "mega" in species:
+        if mega and _is_mega_species(species):
             pool = [(name, weight) for name, weight in pool if name != species]
             continue
         types = _species_types(species)
@@ -1069,7 +1066,7 @@ def _sample_hidden(
                 continue
         picked.append(species)
         taken_bases.add(_base_species(species))
-        if "mega" in species:
+        if _is_mega_species(species):
             mega = True
         type_count.update(types)
         pool = [
@@ -1091,14 +1088,57 @@ def _weighted_pick(rng: random.Random, pool: list[tuple[str, int]]) -> str:
     return pool[-1][0]
 
 
+def _pad_candidate(species: str, revealed: set[str]) -> bool:
+    """Unrevealed fill uses pre-mega species. Mega formes are not bench mons."""
+    if not species or _is_mega_species(species) or species in revealed:
+        return False
+    taken = {_base_species(name) for name in revealed}
+    return _base_species(species) not in taken
+
+
+def _is_mega_stone(item: object) -> bool:
+    """True for a Gen 6 Mega Stone. Eviolite is not a Mega Stone."""
+    ident = normalize_name(str(item or ""))
+    return bool(ident) and ident != "eviolite" and ident.endswith(("ite", "itex", "itey"))
+
+
+def _is_mega_species(species: str) -> bool:
+    """True for a Mega forme. Yanmega and Meganium are ordinary species."""
+    ident = normalize_name(species)
+    if not ident or ident in {"yanmega", "meganium"}:
+        return False
+    entry = _pokedex().get(ident)
+    if isinstance(entry, Mapping):
+        forme = str(entry.get("forme", "") or "")
+        if forme in {"Mega", "Mega-X", "Mega-Y"}:
+            return True
+    return ident.endswith(("mega", "megax", "megay"))
+
+
+def _team_has_mega(members: list[object], revealed: set[str]) -> bool:
+    if any(_is_mega_species(name) for name in revealed):
+        return True
+    for mon in members:
+        if bool(getattr(mon, "mega_evolved", False)):
+            return True
+        if _is_mega_stone(getattr(mon, "item", "")):
+            return True
+    return False
+
+
 def _base_species(species: str) -> str:
     entry = _pokedex().get(species)
     if isinstance(entry, Mapping):
         base = normalize_name(str(entry.get("baseSpecies", "")))
         if base:
             return base
-    if species.endswith("mega"):
-        return species[: -len("mega")]
+    if _is_mega_species(species):
+        if species.endswith("megax"):
+            return species[: -len("megax")]
+        if species.endswith("megay"):
+            return species[: -len("megay")]
+        if species.endswith("mega"):
+            return species[: -len("mega")]
     return species
 
 
@@ -1168,11 +1208,10 @@ def _pad_unrevealed(
     battle: object,
     members: list[object],
     revealed: set[str],
-    fainted: int,
     salt: int,
     plausible: bool = False,
 ) -> None:
-    need = 6 - fainted - len(members)
+    need = 6 - len(members)
     if need <= 0:
         return
     seed = f"{getattr(battle, 'battle_tag', '') or 'battle'}:{salt}"
@@ -1192,16 +1231,28 @@ def _pad_unrevealed(
     pool = [
         normalize_name(species_set.species)
         for species_set in snapshot.sets
-        if normalize_name(species_set.species) not in revealed
+        if _pad_candidate(normalize_name(species_set.species), revealed)
     ]
     rng.shuffle(pool)
+    mega_used = _team_has_mega(members, revealed)
+    taken_bases = {_base_species(name) for name in revealed}
     for species in pool:
         if need <= 0:
             return
+        base = _base_species(species)
+        if base in taken_bases:
+            continue
         built = _from_species(poke_engine, snapshot, species)
         if built is None:
             continue
+        stone = _is_mega_stone(getattr(built, "item", ""))
+        if stone and mega_used:
+            continue
         members.append(built)
+        revealed.add(species)
+        taken_bases.add(base)
+        if stone:
+            mega_used = True
         need -= 1
 
 
@@ -1234,6 +1285,8 @@ def _from_species(poke_engine: object, snapshot: RandbatsSnapshot, species: str)
             special_defense=computed.spd,
             speed=computed.spe,
             status="NONE",
+            mega_evolved=_is_mega_species(species),
+            weight_kg=_weight_kg(species),
             moves=[
                 poke_engine.Move(id=name, pp=pp)  # type: ignore[attr-defined]
                 for name, pp in moves
@@ -1273,6 +1326,15 @@ def _pokedex_bases(species: str) -> dict[str, int] | None:
             return None
         bases[key] = value
     return bases
+
+
+def _weight_kg(species: str) -> float:
+    """Pokedex weight. A missing weight stays at 1 kg so ratios stay finite."""
+    entry = _pokedex().get(species)
+    raw = entry.get("weightkg") if isinstance(entry, Mapping) else None
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or raw <= 0:
+        return 1.0
+    return float(raw)
 
 
 def _pokedex_types(species: str) -> tuple[str, str]:
@@ -1408,7 +1470,7 @@ def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
     base species is. Mega formes keep their own id.
     """
     ident = normalize_name(str(name)) or "pikachu"
-    if "mega" in ident or _in_sets(snapshot, ident):
+    if _is_mega_species(ident) or _in_sets(snapshot, ident):
         return ident
     entry = _pokedex().get(ident)
     if isinstance(entry, Mapping):
@@ -1958,9 +2020,6 @@ def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
     return False
 
 
-_FORCED_PASS_MOVES = frozenset({"recharge", "fight"})
-
-
 def _truant_loafing(
     active: object,
     party: list[object],
@@ -2039,9 +2098,7 @@ def _lock_active_moves(
     poke-engine 0.0.48 gen6 accepts Disable and Torment volatiles and does
     not stop the locked move. The ``disabled`` flag is what the search honors.
     """
-    locked = built
-    if pad:
-        locked = _choice_lock_moves(poke_engine, locked, active, battle, parsed)
+    locked = _choice_lock_moves(poke_engine, built, active, battle, parsed, ours_side=not pad)
     if clock is None or not (clock.disable or clock.torment):
         return locked
     ident = clock.disable_move or _last_move_id(active, battle, ours_side=not pad, parsed=parsed)
@@ -2065,7 +2122,7 @@ def _lock_active_moves(
             level=int(getattr(locked, "level", 80) or 80),
             types=getattr(locked, "types", ("normal", "typeless")),
             base_types=getattr(locked, "base_types", ("normal", "typeless")),
-            hp=int(getattr(locked, "hp", 1) or 1),
+            hp=max(0, int(getattr(locked, "hp", 0) or 0)),
             maxhp=int(getattr(locked, "maxhp", 1) or 1),
             ability=getattr(locked, "ability", "none"),
             item=getattr(locked, "item", "none"),
@@ -2079,6 +2136,7 @@ def _lock_active_moves(
             sleep_turns=int(getattr(locked, "sleep_turns", 0) or 0),
             rest_turns=int(getattr(locked, "rest_turns", 0) or 0),
             mega_evolved=bool(getattr(locked, "mega_evolved", False)),
+            weight_kg=float(getattr(locked, "weight_kg", 1.0) or 1.0),
             moves=flagged,
         )
     except (TypeError, ValueError, RuntimeError, AttributeError):
@@ -2091,8 +2149,10 @@ def _choice_lock_moves(
     active: object,
     battle: object,
     parsed: _TurnParse | None = None,
+    *,
+    ours_side: bool = False,
 ) -> object:
-    """Disable the other slots when the opponent is already Choice-locked.
+    """Disable the other slots when this active is already Choice-locked.
 
     poke-engine re-enables disabled moves on switch-out. Dropping the other
     moves would erase them for the rest of the tree.
@@ -2100,7 +2160,7 @@ def _choice_lock_moves(
     item = normalize_name(str(getattr(built, "item", "") or ""))
     if item not in _CHOICE_ITEMS:
         return built
-    ident = _last_move_id(active, battle, ours_side=False, parsed=parsed)
+    ident = _last_move_id(active, battle, ours_side=ours_side, parsed=parsed)
     if not ident:
         return built
     moves = list(getattr(built, "moves", []) or [])
@@ -2120,7 +2180,7 @@ def _choice_lock_moves(
             level=int(getattr(built, "level", 80) or 80),
             types=getattr(built, "types", ("normal", "typeless")),
             base_types=getattr(built, "base_types", ("normal", "typeless")),
-            hp=int(getattr(built, "hp", 1) or 1),
+            hp=max(0, int(getattr(built, "hp", 0) or 0)),
             maxhp=int(getattr(built, "maxhp", 1) or 1),
             ability=getattr(built, "ability", "none"),
             item=getattr(built, "item", "none"),
@@ -2134,6 +2194,7 @@ def _choice_lock_moves(
             sleep_turns=int(getattr(built, "sleep_turns", 0) or 0),
             rest_turns=int(getattr(built, "rest_turns", 0) or 0),
             mega_evolved=bool(getattr(built, "mega_evolved", False)),
+            weight_kg=float(getattr(built, "weight_kg", 1.0) or 1.0),
             moves=locked,
         )
     except (TypeError, ValueError, RuntimeError, AttributeError):
@@ -2147,6 +2208,15 @@ _VOLATILE_IDS = {
     "encore": "encore",
     "confusion": "confusion",
     "yawn": "yawn",
+    "lockedmove": "lockedmove",
+    "partiallytrapped": "partiallytrapped",
+    "bind": "partiallytrapped",
+    "trapped": "trapped",
+    "attract": "attract",
+    "magnetrise": "magnetrise",
+    "flashfire": "flashfire",
+    "focusenergy": "focusenergy",
+    "healblock": "healblock",
 }
 
 

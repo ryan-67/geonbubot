@@ -653,3 +653,33 @@ challenger point estimate is lower. The live chooser stays at
 SimpleHeuristics stayed at 0.860, above 0.85. Max-damage stayed at
 1.000, above 0.95. The SimpleHeuristics interval still includes
 values under 0.85. No public ladder game was played.
+
+## Engine-state mapper screens, 2026-12-28
+
+Date: 2026-12-28. Control is `6bfe1d3`. Learning was off. Live search
+stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above. These screens are not a champion
+remeasure, and none cleared 55%.
+
+The audit found that every mapped Pokémon had `weight_kg` 0, so Low
+Kick and Grass Knot were 20 BP. Our moveset was also cut to the
+current request, pivot requests left `force_switch` false, fainted
+Megas were dropped, Hidden Power engine ids did not map back to
+Showdown, and the unrevealed pad pool treated mega formes as separate
+bench Pokémon.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+| `b086271` mapper | Foul Play | 30 | 10 | 20 | 0.333 | 0.192-0.512 | 61.0 |
+| `d31f11b` legal pad | Foul Play | 30 | 12 | 18 | 0.400 | 0.246-0.577 | 62.2 |
+| `94dc368` hidden teams | Foul Play | 30 | 16 | 14 | 0.533 | 0.361-0.698 | 59.8 |
+| `94dc368` hidden teams | Foul Play | 50 | 21 | 29 | 0.420 | 0.294-0.558 | 67.7 |
+
+The 50-game hidden-team row is the 16-14 sample plus the next 20
+games, which finished 5-15. Hidden teams stay off. The live chooser
+keeps the mapper and legal-pad fixes. A 100-game confirmation was not
+run. Local gates were not replayed. No public ladder game was played.
