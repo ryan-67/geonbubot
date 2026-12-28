@@ -118,6 +118,33 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     assert golem.item != "eviolite"
 
 
+def test_opponent_stats_use_the_showdown_level() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _pokedex_bases
+    from geonbubot.engine.stats import compute_stats, finalize_attack, role_spreads
+
+    battle = _battle()
+    golem = battle.opponent_active_pokemon
+    golem.level = 75
+    golem.stats = {}
+    golem.base_stats = {}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mapped = next(mon for mon in state.side_two.pokemon if mon.id == "golem")
+    bases = _pokedex_bases("golem")
+    assert bases is not None
+    snapshot = load_sets()
+    _set_level, evs, ivs = role_spreads(snapshot, "golem", None, ("earthquake",))
+    evs, ivs = finalize_attack(evs, ivs, ("earthquake",))
+    expected = compute_stats(bases, level=75, evs=evs, ivs=ivs)
+    wrong = compute_stats(bases, level=85, evs=evs, ivs=ivs)
+    assert mapped.level == 75
+    assert mapped.maxhp == expected.hp
+    assert mapped.attack == expected.atk
+    assert mapped.speed == expected.spe
+    assert mapped.maxhp != wrong.hp
+
+
 def test_encore_without_a_last_move_is_left_off() -> None:
     import poke_engine
 

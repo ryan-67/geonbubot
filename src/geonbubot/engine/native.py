@@ -743,10 +743,10 @@ def _numbers(
     moves: list[str],
 ) -> _Nums:
     stats = getattr(pokemon, "stats", None) or {}
-    level = _positive(getattr(pokemon, "level", 0), 0)
-    if isinstance(stats, Mapping) and stats.get("hp") and level:
+    battle_level = _positive(getattr(pokemon, "level", 0), 0)
+    if isinstance(stats, Mapping) and stats.get("hp") and battle_level:
         return _Nums(
-            level=level,
+            level=battle_level,
             hp=int(stats["hp"]),
             atk=_positive(stats.get("atk"), 1),
             defn=_positive(stats.get("def"), 1),
@@ -759,12 +759,19 @@ def _numbers(
         key: int(bases[key]) for key in ("hp", "atk", "def", "spa", "spd", "spe") if key in bases
     }
     if len(base_map) < 6:
-        base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
+        pokedex_bases = _pokedex_bases(species)
+        if pokedex_bases is not None:
+            base_map = pokedex_bases
+        else:
+            base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
     set_level, evs, ivs = role_spreads(snapshot, species, role, tuple(moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(moves))
-    computed = compute_stats(base_map, level=set_level, evs=evs, ivs=ivs)
+    # Gen 6 randbats writes the mega forme's level onto a stone holder before
+    # it evolves. Lopunny is L75, not the L87 listed on the pre-mega set.
+    level = battle_level or set_level
+    computed = compute_stats(base_map, level=level, evs=evs, ivs=ivs)
     return _Nums(
-        level=set_level,
+        level=level,
         hp=computed.hp,
         atk=computed.atk,
         defn=computed.defn,
