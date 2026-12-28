@@ -1313,6 +1313,27 @@ def _pokedex_types(species: str) -> tuple[str, str]:
     return (names[0], names[1])
 
 
+def _legal_items(snapshot: RandbatsSnapshot, species: str, role: str | None) -> set[str]:
+    """Items the pinned set allows for this species, optionally one role."""
+    found: set[str] = set()
+    for species_set in snapshot.sets:
+        if normalize_name(species_set.species) != species:
+            continue
+        for name in species_set.items:
+            ident = normalize_name(name)
+            if ident:
+                found.add(ident)
+        for role_set in species_set.roles:
+            if role is not None and role_set.role != role:
+                continue
+            for name in role_set.items:
+                ident = normalize_name(name)
+                if ident:
+                    found.add(ident)
+        break
+    return found
+
+
 def _item(
     pokemon: object | None,
     implied: str,
@@ -1329,8 +1350,9 @@ def _item(
             return "none"
         if revealed != "unknown_item":
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
-    if implied:
-        return normalize_name(implied) or "none"
+    implied_id = normalize_name(implied) if implied else ""
+    if implied_id and implied_id in _legal_items(snapshot, species, role):
+        return implied_id
     for species_set in snapshot.sets:
         if normalize_name(species_set.species) != species:
             continue

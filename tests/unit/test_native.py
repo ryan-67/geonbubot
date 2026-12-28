@@ -112,6 +112,11 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     blissey = next(mon for mon in ours.side_one.pokemon if mon.id == "blissey")
     assert blissey.item == "none"
 
+    battle.opponent_active_pokemon.item = "unknown_item"
+    leaked = _state(poke_engine, battle, load_sets(), "eviolite", None)
+    golem = next(mon for mon in leaked.side_two.pokemon if mon.id == "golem")
+    assert golem.item != "eviolite"
+
 
 def test_encore_without_a_last_move_is_left_off() -> None:
     import poke_engine

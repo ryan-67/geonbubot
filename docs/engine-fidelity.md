@@ -27,7 +27,7 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | Field | Source | What the engine receives |
 | --- | --- | --- |
 | Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted members kept, opponent padded to six pre-mega species |
-| Item | poke-env `pokemon.item` | A known item is copied. `None` and `""` are no item. `unknown_item` is still filled from the set |
+| Item | poke-env `pokemon.item` | A known item is copied. `None` and `""` are no item. `unknown_item` is filled from a legal implied item or the set |
 | Weight | Gen 6 pokedex `weightkg` | `Pokemon.weight_kg`. A missing weight is sent as 1 kg |
 | Force switch / trap | `battle.force_switch`, fainted active, `battle.trapped` | `Side.force_switch` and `Side.force_trapped` |
 | Our moveset | Known moves, not the current request filter | Taunt, Disable, and Choice lock stay engine flags so later turns still have the other moves |
