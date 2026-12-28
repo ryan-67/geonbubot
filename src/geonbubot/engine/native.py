@@ -1320,12 +1320,14 @@ def _item(
     species: str,
     role: str | None,
 ) -> str:
-    # None is a removed item (Knock Off). unknown_item is still hidden.
+    # None is Knock Off before the next request. Live Showdown then writes
+    # ``item: ""`` on our request, and a consumed Herb, Sash, Gem, or Berry
+    # is the same empty string. unknown_item is still hidden.
     if pokemon is not None:
         revealed = getattr(pokemon, "item", None)
-        if revealed is None:
+        if revealed is None or revealed == "":
             return "none"
-        if revealed not in ("", "unknown_item"):
+        if revealed != "unknown_item":
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     if implied:
         return normalize_name(implied) or "none"
