@@ -33,6 +33,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The combined item, level, and mega-set screen on `300f04f` finished 25-25 over 50 Foul Play games. The 100-game confirmation was not run.
 - Native search sends the live Mega or battle forme after poke-env leaves `species` on the pre-forme name. A transformed Ditto copies stats, moves, types, ability, and boosts. Damage inference uses the current slot's completed-turn move, and an empty item stays empty.
 - The 2026-12-28 forme screens are in `docs/results.md`. After the logged-forme leak was fixed, `5d04463` finished 15-15 against Foul Play, matching the same-session `a97a3b7` control. Pooled duplicate-world time finished 10-20 and was reverted. `3d7b772` finished 11-19. No screen cleared 55%.
+- A transformed Ditto keeps its own held item. The rebased `ba5bd8d` screen finished 11-19 against Foul Play.
 
 ## [0.3.0] - 2026-12-18
 

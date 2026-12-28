@@ -834,3 +834,25 @@ was played.
 The `3d7b772` records averaged 32.4 protocol turns. Mean seconds per
 game are the summed game timers divided by finished games, with two
 challenge loops running at once.
+
+## Rebased Ditto item screen, 2026-12-28
+
+Date: 2026-12-28. The build is `ba5bd8d`, rebased onto `d8fb8b7`.
+A transformed Ditto keeps its own held item. Transform still copies
+stats, moves, types, ability, and boosts. Learning was off. Live
+search stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `ba5bd8d` rebased | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 161.7 | 36.3 | 1975772 |
+
+The 30-game row finished 11-19. The interval overlaps the earlier
+15-15 control. This screen did not clear 55%. A 100-game confirmation
+was not run. The 200-game local gates were not replayed. No public
+ladder game was played. Mean turns are protocol `|turn|` counts from
+the saved records.
