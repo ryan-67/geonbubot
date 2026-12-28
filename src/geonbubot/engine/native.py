@@ -523,8 +523,22 @@ def _role_weights(
     species = set_species(snapshot, getattr(active, "species", "") or "")
     if not species:
         return [(None, 1.0)]
+    priors = _prior_species_options(snapshot, active)
     revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
-    posterior = update_posterior(species, Evidence(moves=frozenset(revealed)), snapshot)
+    if len(priors) == 1:
+        posterior = update_posterior(priors[0], Evidence(moves=frozenset(revealed)), snapshot)
+    else:
+        merged: dict[str, float] = {}
+        for prior in priors:
+            posterior = update_posterior(prior, Evidence(moves=frozenset(revealed)), snapshot)
+            for role in posterior.roles:
+                merged[role.role] = merged.get(role.role, 0.0) + role.posterior
+        ranked_roles = sorted(merged.items(), key=lambda item: item[1], reverse=True)
+        ranked_roles = [item for item in ranked_roles if item[1] > 0][: max(1, worlds)]
+        if not ranked_roles:
+            return [(None, 1.0)]
+        total = sum(weight for _role, weight in ranked_roles)
+        return [(role, weight / total) for role, weight in ranked_roles]
     ranked = sorted(posterior.roles, key=lambda role: role.posterior, reverse=True)
     ranked = [role for role in ranked if role.posterior > 0][: max(1, worlds)]
     if not ranked:
@@ -646,6 +660,7 @@ def _party(
                 legal=None,
                 status_clocks=status_clocks,
                 rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
+                salt=salt,
             )
         )
     if isinstance(team, dict):
@@ -660,13 +675,17 @@ def _party(
                     snapshot,
                     "",
                     _heaviest_role(
-                        snapshot, set_species(snapshot, getattr(pokemon, "species", ""))
+                        snapshot,
+                        _prior_species(snapshot, pokemon, salt)
+                        if pad
+                        else set_species(snapshot, getattr(pokemon, "species", "")),
                     ),
                     allow_fainted=True,
                     fill=pad,
                     legal=None,
                     status_clocks=status_clocks,
                     rest_sleep=_bench_rest_sleep(pokemon, parsed, pad=pad),
+                    salt=salt,
                 )
             )
     if pad:
@@ -693,10 +712,14 @@ def _pokemon(
     legal: set[str] | None,
     status_clocks: bool = True,
     rest_sleep: bool = False,
+    salt: int = 0,
 ) -> object:
     species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
-    moves = _moves(pokemon, snapshot, species, role, fill=fill, legal=legal)
-    numbers = _numbers(pokemon, snapshot, species, role, [move for move, _pp in moves])
+    prior = _prior_species(snapshot, pokemon, salt) if fill else species
+    moves = _moves(pokemon, snapshot, prior, role, fill=fill, legal=legal)
+    numbers = _numbers(
+        pokemon, snapshot, species, role, [move for move, _pp in moves], spread_species=prior
+    )
     rest_turns = _rest_turns(pokemon, rest_sleep=rest_sleep) if status_clocks else 0
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
@@ -716,7 +739,7 @@ def _pokemon(
         hp=hp,
         maxhp=max(1, numbers.hp),
         ability=_ability(pokemon, snapshot, species, role),
-        item=_item(pokemon, implied_item, snapshot, species, role),
+        item=_item(pokemon, implied_item, snapshot, prior, role),
         nature="serious",
         attack=numbers.atk,
         defense=numbers.defn,
@@ -741,6 +764,7 @@ def _numbers(
     species: str,
     role: str | None,
     moves: list[str],
+    spread_species: str | None = None,
 ) -> _Nums:
     stats = getattr(pokemon, "stats", None) or {}
     battle_level = _positive(getattr(pokemon, "level", 0), 0)
@@ -764,7 +788,7 @@ def _numbers(
             base_map = pokedex_bases
         else:
             base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
-    set_level, evs, ivs = role_spreads(snapshot, species, role, tuple(moves))
+    set_level, evs, ivs = role_spreads(snapshot, spread_species or species, role, tuple(moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(moves))
     # Gen 6 randbats writes the mega forme's level onto a stone holder before
     # it evolves. Lopunny is L75, not the L87 listed on the pre-mega set.
@@ -1457,6 +1481,55 @@ def _base_types(pokemon: object, species: str) -> tuple[str, str]:
     if isinstance(raw, list) and raw:
         return _pokedex_types(species)
     return _types(pokemon)
+
+
+def _species_level(snapshot: RandbatsSnapshot, species: str) -> int:
+    for species_set in snapshot.sets:
+        if normalize_name(species_set.species) == species:
+            return int(species_set.level or 0)
+    return 0
+
+
+def _mega_formes(snapshot: RandbatsSnapshot, species: str) -> list[str]:
+    """Mega formes whose base species is ``species``."""
+    if not species or "mega" in species:
+        return []
+    found: list[str] = []
+    for species_set in snapshot.sets:
+        ident = normalize_name(species_set.species)
+        if "mega" not in ident:
+            continue
+        base = ident.replace("megax", "").replace("megay", "").replace("mega", "")
+        if base == species:
+            found.append(ident)
+    return found
+
+
+def _prior_species_options(snapshot: RandbatsSnapshot, pokemon: object) -> list[str]:
+    """Mega sets implied by a revealed level, else the current species.
+
+    A stone holder is generated at the mega forme's level. Gallade at L77 is
+    the L77 mega set, not the L83 Choice set. Gengar is L77 either way, so
+    the level does not decide.
+    """
+    species = set_species(snapshot, getattr(pokemon, "species", "") or "")
+    level = _positive(getattr(pokemon, "level", 0), 0)
+    pre_level = _species_level(snapshot, species)
+    if not species or level <= 0 or level == pre_level:
+        return [species] if species else []
+    matches = [
+        forme
+        for forme in _mega_formes(snapshot, species)
+        if _species_level(snapshot, forme) == level
+    ]
+    return matches or [species]
+
+
+def _prior_species(snapshot: RandbatsSnapshot, pokemon: object, salt: int = 0) -> str:
+    options = _prior_species_options(snapshot, pokemon)
+    if not options:
+        return set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
+    return options[salt % len(options)]
 
 
 def set_species(snapshot: RandbatsSnapshot, name: object) -> str:

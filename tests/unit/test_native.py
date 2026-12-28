@@ -118,6 +118,31 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     assert golem.item != "eviolite"
 
 
+def test_stone_holder_level_selects_the_mega_set() -> None:
+    import poke_engine
+
+    battle = _battle()
+    gallade = _mon("gallade", 100, ("psychic", "fighting"), ("closecombat",))
+    gallade.level = 77
+    gallade.item = "unknown_item"
+    gallade.stats = {}
+    battle.opponent_active_pokemon = gallade
+    battle.opponent_team = {"c": gallade}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "gallade"
+    assert mapped.level == 77
+    assert mapped.item == "galladite"
+    move_ids = {move.id for move in mapped.moves}
+    assert "swordsdance" in move_ids
+    assert "icepunch" not in move_ids
+
+    gallade.level = 83
+    plain = _state(poke_engine, battle, load_sets(), "", None)
+    mapped = plain.side_two.pokemon[0]
+    assert mapped.item != "galladite"
+
+
 def test_opponent_stats_use_the_showdown_level() -> None:
     import poke_engine
 
