@@ -1006,6 +1006,33 @@ def test_public_level_selects_the_mega_randbats_set() -> None:
     assert any(row.move_choice.endswith("-mega") for row in result.s2)
 
 
+def test_unrevealed_pad_can_hold_the_team_mega_stone() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _is_mega_species, _is_mega_stone, _mega_keys
+
+    snapshot = load_sets()
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.battle_tag = "pad-mega"
+    found = False
+    for salt in range(12):
+        state = _state(poke_engine, battle, snapshot, "", None, salt)
+        pads = [
+            mon
+            for mon in state.side_two.pokemon
+            if mon.hp > 0 and mon.id != "golem" and _mega_keys(snapshot, mon.id)
+        ]
+        stones = [mon for mon in state.side_two.pokemon if mon.hp > 0 and _is_mega_stone(mon.item)]
+        assert all(not _is_mega_species(mon.id) for mon in state.side_two.pokemon if mon.hp > 0)
+        assert len(stones) <= 1
+        if pads:
+            assert len(stones) == 1
+            found = True
+            break
+    assert found
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 

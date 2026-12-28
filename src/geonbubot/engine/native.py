@@ -1222,57 +1222,94 @@ def _pad_unrevealed(
     need = 6 - len(members)
     if need <= 0:
         return
+    known = set(revealed)
     seed = f"{getattr(battle, 'battle_tag', '') or 'battle'}:{salt}"
     rng = random.Random(seed)
     if plausible:
         for species in _sample_hidden(snapshot, revealed, need, rng):
             if need <= 0:
-                return
+                break
             built = _from_species(poke_engine, snapshot, species)
             if built is None:
                 continue
             members.append(built)
             revealed.add(species)
             need -= 1
-        if need <= 0:
-            return
-    pool = [
-        normalize_name(species_set.species)
-        for species_set in snapshot.sets
-        if _pad_candidate(normalize_name(species_set.species), revealed)
-    ]
-    rng.shuffle(pool)
-    mega_used = _team_has_mega(members, revealed)
-    taken_bases = {_base_species(name) for name in revealed}
-    for species in pool:
-        if need <= 0:
-            return
-        base = _base_species(species)
-        if base in taken_bases:
-            continue
-        built = _from_species(poke_engine, snapshot, species)
-        if built is None:
-            continue
-        stone = _is_mega_stone(getattr(built, "item", ""))
-        if stone and mega_used:
-            continue
-        members.append(built)
-        revealed.add(species)
-        taken_bases.add(base)
-        if stone:
-            mega_used = True
-        need -= 1
+    if need > 0:
+        pool = [
+            normalize_name(species_set.species)
+            for species_set in snapshot.sets
+            if _pad_candidate(normalize_name(species_set.species), revealed)
+        ]
+        rng.shuffle(pool)
+        mega_used = _team_has_mega(members, revealed)
+        taken_bases = {_base_species(name) for name in revealed}
+        for species in pool:
+            if need <= 0:
+                break
+            base = _base_species(species)
+            if base in taken_bases:
+                continue
+            built = _from_species(poke_engine, snapshot, species)
+            if built is None:
+                continue
+            stone = _is_mega_stone(getattr(built, "item", ""))
+            if stone and mega_used:
+                continue
+            members.append(built)
+            revealed.add(species)
+            taken_bases.add(base)
+            if stone:
+                mega_used = True
+            need -= 1
+    _assign_pad_mega(poke_engine, snapshot, members, known, salt)
 
 
-def _from_species(poke_engine: object, snapshot: RandbatsSnapshot, species: str) -> object | None:
+def _assign_pad_mega(
+    poke_engine: object,
+    snapshot: RandbatsSnapshot,
+    members: list[object],
+    known: set[str],
+    salt: int,
+) -> None:
+    """Give one unrevealed pad the mega set when this side has not shown a mega.
+
+    The generator prefers a mega forme until the team already has one. A pad
+    that keeps the base set never threatens Mega Evolution.
+    """
+    if _team_has_mega(members, known):
+        return
+    choices: list[tuple[int, str, list[str]]] = []
+    for index, mon in enumerate(members):
+        ident = normalize_name(str(getattr(mon, "id", "") or ""))
+        if not ident or ident in known or _is_mega_species(ident):
+            continue
+        keys = _mega_keys(snapshot, ident)
+        if keys:
+            choices.append((index, ident, keys))
+    if not choices:
+        return
+    index, ident, keys = choices[salt % len(choices)]
+    built = _from_species(poke_engine, snapshot, ident, set_key=keys[salt % len(keys)])
+    if built is not None:
+        members[index] = built
+
+
+def _from_species(
+    poke_engine: object,
+    snapshot: RandbatsSnapshot,
+    species: str,
+    set_key: str | None = None,
+) -> object | None:
     bases = _pokedex_bases(species)
     if bases is None:
         return None
-    role = _heaviest_role(snapshot, species)
-    moves = [(name, 16) for name in _role_move_names(snapshot, species, role)[:4]] or [
+    lookup = set_key or species
+    role = _heaviest_role(snapshot, lookup)
+    moves = [(name, 16) for name in _role_move_names(snapshot, lookup, role)[:4]] or [
         ("tackle", 16)
     ]
-    level, evs, ivs = role_spreads(snapshot, species, role, tuple(name for name, _pp in moves))
+    level, evs, ivs = role_spreads(snapshot, lookup, role, tuple(name for name, _pp in moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(name for name, _pp in moves))
     computed = compute_stats(bases, level=level, evs=evs, ivs=ivs)
     types = _pokedex_types(species)
@@ -1284,8 +1321,8 @@ def _from_species(poke_engine: object, snapshot: RandbatsSnapshot, species: str)
             base_types=types,
             hp=computed.hp,
             maxhp=max(1, computed.hp),
-            ability=_ability(None, snapshot, species, role),
-            item=_item(None, "", snapshot, species, role),
+            ability=_ability(None, snapshot, lookup, role),
+            item=_item(None, "", snapshot, lookup, role),
             nature="serious",
             attack=computed.atk,
             defense=computed.defn,
