@@ -721,12 +721,8 @@ def _pokemon(
     if transformed or _is_mega_species(live):
         set_key = species
     else:
-        set_key = belief_set_key(
-            snapshot, pokemon, implied_item=implied_item, mega_open=mega_open
-        )
-    moves = _moves(
-        pokemon, snapshot, set_key, role, fill=fill and not transformed, legal=legal
-    )
+        set_key = belief_set_key(snapshot, pokemon, implied_item=implied_item, mega_open=mega_open)
+    moves = _moves(pokemon, snapshot, set_key, role, fill=fill and not transformed, legal=legal)
     if transformed and not moves:
         moves = _copied_moves(pokemon, battle, snapshot, live)
     move_ids = [move for move, _pp in moves]
