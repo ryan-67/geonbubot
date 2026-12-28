@@ -604,3 +604,52 @@ mean seconds per game rose from 70.4 to 102.5. SimpleHeuristics
 stayed at 0.940, above 0.85. Max-damage stayed at 1.000, above 0.95.
 The SimpleHeuristics interval still includes values under 0.85. No
 public ladder game was played. Max-damage turns were not saved.
+
+## Belief determinization screen, 2026-12-28
+
+Date: 2026-12-28. Control is `8621445`. The challenger was `9499f59`.
+Learning was off. Live search stayed 12 worlds at 400 ms on a
+4-worker pool. Games were `gen6randombattle` on a loopback Showdown
+server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties, forfeits, or `|error|` lines. The
+interval is the same 95% Wilson interval as the tables above. Mean
+MCTS iterations are the summed root visits across the 12 worlds.
+
+A 40-game diagnosis sample on `8621445` finished 19-21 (0.475,
+0.329-0.625). Across 1,576 decisions the mean wall time was 1.846 s
+and the mean visit count was 993,858. Replay parsing stayed under
+1 ms. Building and serializing 12 worlds took 179-495 ms. Late-game
+positions can collapse to 2 unique worlds out of 12; an earlier
+dedupe screen did not beat 12 x 400 ms, so that default stayed.
+
+The diagnosis logs showed two recurring determinization gaps. On 40
+of 229 revealed opposing Pokémon, the heaviest prior role was already
+ruled out by revealed moves, item, or ability. That happened in 15 of
+21 losses. Examples: Whiscash after Dragon Dance was still filled as
+Staller with Leftovers, and Azelf after Nasty Plot was still filled
+as Fast Support. On 18 turns, an implied Life Orb or Leftovers would
+have changed the active role, including Seismitoad with Earthquake
+and Life Orb recoil. Hidden items also used the first `sets.json`
+entry rather than the `stats.json` occurrence weight: 14 of 40 later
+revealed items disagreed with that default.
+
+`9499f59` conditioned active role weights on implied item, revealed
+item, and ability, filled a revealed bench mon from the posterior
+role, and chose the occurrence-weighted item and ability. The matched
+100-game Foul Play sample did not show a gain. The challenger won 37
+games against 39 for `8621445`. The intervals overlap, and the
+challenger point estimate is lower. The live chooser stays at
+`8621445`.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `8621445` | Foul Play | 100 | 39 | 61 | 0.390 | 0.300-0.488 | 78.9 | 31.0 | 1036768 |
+| `9499f59` | Foul Play | 100 | 37 | 63 | 0.370 | 0.282-0.468 | 85.1 | 33.5 | 941770 |
+| `8621445` | simple-heuristics | 50 | 43 | 7 | 0.860 | 0.738-0.930 | 42.9 | 21.9 | 1808457 |
+| `8621445` | max-damage | 50 | 50 | 0 | 1.000 | 0.929-1.000 | 34.0 | 17.9 | 1911997 |
+
+SimpleHeuristics stayed at 0.860, above 0.85. Max-damage stayed at
+1.000, above 0.95. The SimpleHeuristics interval still includes
+values under 0.85. No public ladder game was played.

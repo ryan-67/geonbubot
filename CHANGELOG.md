@@ -20,6 +20,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The 2026-12-27 search-allocation screen is in `docs/results.md`. Twelve worlds at 400 ms stays the live default.
 - The 2026-12-27 state-fidelity match is in `docs/results.md`. The 50-game Foul Play sample was 19-31 against 23-27 for `af85349`. Local gates stayed at 45-5 versus SimpleHeuristics and 50-0 versus max-damage.
 - The clock-fix remeasure on `6abece5` is in `docs/results.md`. Foul Play finished 21-29, mean 34.2 turns and 102.5 s/game. Local gates stayed at 47-3 versus SimpleHeuristics and 50-0 versus max-damage.
+- The 2026-12-28 belief-determinization screen is in `docs/results.md`. Conditioning worlds on revealed roles and occurrence-weighted items finished 37-63 against Foul Play, versus 39-61 for `8621445`. The live chooser stays at `8621445`. Local gates stayed at 43-7 versus SimpleHeuristics and 50-0 versus max-damage.
 
 ## [0.3.0] - 2026-12-18
 
