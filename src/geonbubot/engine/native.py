@@ -186,7 +186,7 @@ class WorldPool:
         atexit.register(self.close)
 
     def search(
-        self, blobs: list[str], duration_ms: int | list[int]
+        self, blobs: list[str], duration_ms: int
     ) -> list[
         tuple[
             dict[tuple[str, bool], float],
@@ -198,16 +198,8 @@ class WorldPool:
         """Run one MCTS per blob. A failed world contributes empty score maps."""
         if not blobs:
             return []
-        if isinstance(duration_ms, list):
-            durations = [int(item) for item in duration_ms]
-        else:
-            durations = [int(duration_ms)] * len(blobs)
-        timeout = max(8.0, max(durations, default=0) / 1000.0 + 4.0)
-        futures = [
-            self._executor.submit(_search_blob, blob, duration)
-            for blob, duration in zip(blobs, durations, strict=True)
-        ]
-        return [_scores_from(future, timeout=timeout) for future in futures]
+        futures = [self._executor.submit(_search_blob, blob, int(duration_ms)) for blob in blobs]
+        return [_scores_from(future, timeout=8) for future in futures]
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
@@ -275,30 +267,23 @@ def mcts_pick(
     theirs: dict[tuple[str, bool], float] = {}
     visit_totals: dict[tuple[str, bool], int] = {}
     mass = 0.0
-    blobs: list[str] = []
-    weights: list[float] = []
-    states: list[object] = []
-    for state, weight in jobs:
-        try:
-            blobs.append(str(state.to_string()))  # type: ignore[attr-defined]
-        except (TypeError, ValueError, RuntimeError, AttributeError):
-            continue
-        weights.append(weight)
-        states.append(state)
-    unique, pooled, durations = _dedupe_worlds(blobs, weights, world_ms=each)
-    by_blob = {blob: state for blob, state in zip(blobs, states, strict=True)}
-    if pool is not None and len(unique) > 1:
-        pairs = pool.search(unique, durations)
-        for (scores, opponent, visits, _opp_visits), weight in zip(pairs, pooled, strict=True):
+    if pool is not None and len(jobs) > 1:
+        blobs: list[str] = []
+        weights: list[float] = []
+        for state, weight in jobs:
+            try:
+                blobs.append(str(state.to_string()))  # type: ignore[attr-defined]
+            except (TypeError, ValueError, RuntimeError, AttributeError):
+                continue
+            weights.append(weight)
+        pairs = pool.search(blobs, each)
+        for (scores, opponent, visits, _opp_visits), weight in zip(pairs, weights, strict=True):
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
     else:
-        for blob, weight, duration in zip(unique, pooled, durations, strict=True):
-            state = by_blob.get(blob)
-            if state is None:
-                continue
-            scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, duration)
+        for state, weight in jobs:
+            scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, each)
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
@@ -400,32 +385,6 @@ def _softmax_list(values: list[float]) -> list[float]:
     weights = [pow(2.718281828, value - peak) for value in values]
     scale = sum(weights) or 1.0
     return [item / scale for item in weights]
-
-
-def _dedupe_worlds(
-    blobs: list[str],
-    weights: list[float],
-    *,
-    world_ms: int,
-    cap_ms: int = 3500,
-) -> tuple[list[str], list[float], list[int]]:
-    """Collapse identical engine states and give each survivor its pooled time.
-
-    Aggregation stays a visit average. Visit share previously lost games, so
-    the caller still weights each world's mean by the pooled role mass.
-    """
-    order: list[str] = []
-    mass: dict[str, float] = {}
-    copies: dict[str, int] = {}
-    for blob, weight in zip(blobs, weights, strict=True):
-        if blob not in mass:
-            order.append(blob)
-            mass[blob] = 0.0
-            copies[blob] = 0
-        mass[blob] += weight
-        copies[blob] += 1
-    durations = [min(cap_ms, max(world_ms, world_ms * copies[blob])) for blob in order]
-    return order, [mass[blob] for blob in order], durations
 
 
 def _expand_worlds(
