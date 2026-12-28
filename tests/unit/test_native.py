@@ -770,4 +770,106 @@ def _battle() -> SimpleNamespace:
         turn=1,
         player_role="p1",
         replay_log="",
+        force_switch=False,
+        trapped=False,
     )
+
+
+def test_pokedex_weight_is_copied_into_the_engine_state() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    blissey = state.side_one.pokemon[0]
+    golem = state.side_two.pokemon[0]
+    assert blissey.id == "blissey"
+    assert blissey.weight_kg == pytest.approx(46.8)
+    assert golem.weight_kg == pytest.approx(300.0)
+    padded = [mon for mon in state.side_two.pokemon if mon.hp > 0 and mon.id != "golem"]
+    assert padded
+    assert all(mon.weight_kg > 1.0 for mon in padded)
+
+
+def test_taunt_keeps_status_moves_on_the_pokemon() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.available_moves = [SimpleNamespace(id="seismictoss")]
+    battle.active_pokemon.effects = {"taunt": 1}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = {move.id for move in state.side_one.pokemon[0].moves if move.id != "none"}
+    assert "softboiled" in moves
+    assert "toxic" in moves
+    assert "taunt" in {str(item).lower() for item in state.side_one.volatile_statuses}
+
+
+def test_force_switch_request_only_offers_switches() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.force_switch = True
+    battle.available_moves = []
+    battle.available_switches = [battle.team["a"]]
+    battle.team["a"].fainted = False
+    battle.team["a"].current_hp_fraction = 1.0
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_one.force_switch is True
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert {row.move_choice for row in result.s1} == {"switch charizard"}
+
+
+def test_fainted_mega_still_blocks_a_second_mega() -> None:
+    import poke_engine
+
+    battle = _battle()
+    mega = _mon("charizardmegax", 0, ("fire", "dragon"), ("flareblitz",))
+    mega.fainted = True
+    venu = _mon("venusaur", 100, ("grass", "poison"), ("gigadrain",))
+    venu.item = "venusaurite"
+    battle.active_pokemon = venu
+    battle.team = {"a": mega, "b": venu}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    fainted = [mon for mon in state.side_one.pokemon if mon.id == "charizardmegax"]
+    assert fainted and fainted[0].hp == 0
+    assert fainted[0].mega_evolved is True
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert all(not row.move_choice.endswith("-mega") for row in result.s1)
+
+
+def test_hidden_power_engine_id_maps_back_to_showdown() -> None:
+    from geonbubot.agent.player import _showdown_move_id
+
+    assert _showdown_move_id("hiddenpowerice60") == "hiddenpowerice"
+    assert _showdown_move_id("flamethrower") == "flamethrower"
+
+
+def test_our_choice_lock_disables_the_other_moves() -> None:
+    import poke_engine
+
+    battle = _battle()
+    charizard = battle.team["a"]
+    charizard.fainted = False
+    charizard.current_hp_fraction = 1.0
+    charizard.item = "choicescarf"
+    charizard.last_move = SimpleNamespace(id="flamethrower")
+    charizard.moves = {
+        "flamethrower": SimpleNamespace(id="flamethrower", current_pp=16),
+        "airslash": SimpleNamespace(id="airslash", current_pp=16),
+        "dragonpulse": SimpleNamespace(id="dragonpulse", current_pp=16),
+        "roost": SimpleNamespace(id="roost", current_pp=16),
+    }
+    battle.active_pokemon = charizard
+    battle.available_moves = [SimpleNamespace(id="flamethrower")]
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = [move for move in state.side_one.pokemon[0].moves if move.id != "none"]
+    assert [move.id for move in moves] == [
+        "flamethrower",
+        "airslash",
+        "dragonpulse",
+        "roost",
+    ]
+    assert moves[0].disabled is False
+    assert all(move.disabled for move in moves[1:])

@@ -301,14 +301,23 @@ def _order_for_pick(
     player: GeonbuPlayer, battle: AbstractBattle, name: str, mega: bool
 ) -> BattleOrder | None:
     """Turn an MCTS id into a legal order. None if the id is not legal."""
+    wanted = _showdown_move_id(name)
     for move in battle.available_moves:
-        if normalize_name(move.id) == name:
+        if normalize_name(move.id) == wanted:
             can_mega = bool(getattr(battle, "can_mega_evolve", False))
             return player.create_order(move, mega=mega and can_mega)
     for pokemon in battle.available_switches:
         if normalize_name(getattr(pokemon, "species", "")) == name:
             return player.create_order(pokemon)
     return None
+
+
+def _showdown_move_id(name: str) -> str:
+    """Map poke-engine Hidden Power ids back onto the Showdown request id."""
+    ident = normalize_name(name)
+    if ident.startswith("hiddenpower") and ident[-1:].isdigit():
+        return ident.rstrip("0123456789")
+    return ident
 
 
 def _order_for(player: GeonbuPlayer, battle: AbstractBattle, action: ActionOption) -> BattleOrder:
