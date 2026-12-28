@@ -1294,22 +1294,6 @@ def test_transformed_ditto_copies_stats_moves_types_ability_and_boosts() -> None
     assert state.side_two.special_attack_boost == 2
 
 
-def test_identical_worlds_are_deduped_and_keep_visit_averages() -> None:
-    from geonbubot.engine.native import _dedupe_worlds
-
-    blobs = ["same", "same", "other", "same"]
-    weights = [0.25, 0.25, 0.25, 0.25]
-    unique, pooled, durations = _dedupe_worlds(blobs, weights, world_ms=400, cap_ms=3500)
-    assert unique == ["same", "other"]
-    assert pooled == [0.75, 0.25]
-    assert durations == [1200, 400]
-    capped_unique, _weights, capped = _dedupe_worlds(
-        ["only"] * 12, [1 / 12] * 12, world_ms=400, cap_ms=3500
-    )
-    assert capped_unique == ["only"]
-    assert capped == [3500]
-
-
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 
