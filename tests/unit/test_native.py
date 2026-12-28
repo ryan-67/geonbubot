@@ -1271,12 +1271,12 @@ def test_transformed_ditto_copies_stats_moves_types_ability_and_boosts() -> None
     ours._add_move("roost")
     ours.boosts["spa"] = 2
     ditto = Pokemon(6, species="ditto")
-    ditto.item = "unknown_item"
     ditto._add_move("transform")
     ditto.transform(ours)
     ditto._current_hp = 80
     ditto._max_hp = 100
     assert ditto.species == "ditto"
+    assert ditto.item == "unknown_item"
     assert ditto.transformed is True
     state = _state(poke_engine, _live_battle(ours, ditto), load_sets(), "", None)
     mapped = state.side_two.pokemon[0]
@@ -1292,6 +1292,34 @@ def test_transformed_ditto_copies_stats_moves_types_ability_and_boosts() -> None
     assert "flamethrower" in moves
     assert "transform" not in moves
     assert state.side_two.special_attack_boost == 2
+    assert mapped.item == "choicescarf"
+    assert mapped.item not in {"leftovers", "charizarditex"}
+
+
+def test_transformed_ditto_keeps_its_own_item_when_copying_mega_charizard() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    ours = Pokemon(6, species="charizard")
+    ours._current_hp = 250
+    ours._max_hp = 250
+    ours.stats = {"hp": 250, "atk": 220, "def": 200, "spa": 250, "spd": 180, "spe": 210}
+    ours.item = "charizarditex"
+    ours.ability = "toughclaws"
+    ours.mega_evolve("Charizardite X")
+    ours._add_move("flareblitz")
+    ours._add_move("dragonclaw")
+    ditto = Pokemon(6, species="ditto")
+    ditto._add_move("transform")
+    ditto.transform(ours)
+    ditto._current_hp = 80
+    ditto._max_hp = 100
+    assert ditto.item == "unknown_item"
+    state = _state(poke_engine, _live_battle(ours, ditto), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id != "ditto"
+    assert mapped.item == "choicescarf"
+    assert mapped.item != "charizarditex"
 
 
 def test_pad_does_not_repeat_a_base_species_forme() -> None:

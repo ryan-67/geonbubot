@@ -753,7 +753,13 @@ def _pokemon(
         hp=hp,
         maxhp=max(1, numbers.hp),
         ability=_ability(pokemon, snapshot, live if transformed else set_key, role),
-        item=_item(pokemon, implied_item, snapshot, set_key, role),
+        item=_item(
+            pokemon,
+            implied_item,
+            snapshot,
+            _item_species(pokemon, snapshot, set_key, transformed=transformed),
+            role,
+        ),
         nature="serious",
         attack=numbers.atk,
         defense=numbers.defn,
@@ -1494,7 +1500,7 @@ def _item(
         revealed = getattr(pokemon, "item", None)
         if revealed is None or revealed == "":
             return "none"
-        if revealed != "unknown_item":
+        if revealed not in {"unknown_item", "unknownitem"}:
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     implied_id = normalize_name(implied) if implied else ""
     if implied_id and implied_id in _legal_items(snapshot, species, role):
@@ -1670,7 +1676,7 @@ def _mega_open(team: object, active: object) -> bool:
 
 def _revealed_item_name(pokemon: object) -> str:
     revealed = getattr(pokemon, "item", None)
-    if revealed in (None, "", "unknown_item"):
+    if revealed in (None, "", "unknown_item", "unknownitem"):
         return ""
     return normalize_name(str(getattr(revealed, "name", revealed)))
 
@@ -1744,6 +1750,15 @@ def _pick_mega_key(snapshot: RandbatsSnapshot, keys: list[str], moves: set[str])
 
 
 _BASE_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
+
+
+def _item_species(
+    pokemon: object, snapshot: RandbatsSnapshot, copied: str, *, transformed: bool
+) -> str:
+    """Held-item lookup stays on Ditto. Transform does not copy the item."""
+    if transformed:
+        return set_species(snapshot, getattr(pokemon, "species", "") or "ditto")
+    return copied
 
 
 def live_species(pokemon: object, battle: object | None = None) -> str:
@@ -2616,7 +2631,7 @@ def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
     wanted = normalize_name(item)
     for pokemon in team.values():
         held = getattr(pokemon, "item", None)
-        if held in (None, "", "unknown_item"):
+        if held in (None, "", "unknown_item", "unknownitem"):
             continue
         if normalize_name(str(getattr(held, "name", held))) == wanted:
             return True

@@ -824,9 +824,13 @@ def _likely_item(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "")
     # None and "" are Knock Off or a consumed item. unknown_item is still hidden.
     if revealed is None or revealed == "":
         return ""
-    if revealed != "unknown_item":
+    if revealed not in {"unknown_item", "unknownitem"}:
         return normalize_name(str(getattr(revealed, "name", revealed)))
-    species = live_species(pokemon) if pokemon is not None else ""
+    # Transform copies stats and moves, not the held item.
+    if pokemon is not None and bool(getattr(pokemon, "transformed", False)):
+        species = str(getattr(pokemon, "species", "") or "")
+    else:
+        species = live_species(pokemon) if pokemon is not None else ""
     if implied and implied in _candidate_items(species, snapshot, ""):
         return implied
     if not species:
