@@ -1021,6 +1021,118 @@ def test_struggle_is_kept_when_every_known_move_is_spent() -> None:
     assert "tackle" not in moves
 
 
+def test_public_level_selects_the_mega_randbats_set() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import belief_set_key
+
+    snapshot = load_sets()
+    mega = _mon("manectric", 100, ("electric",), ("thunderbolt",))
+    mega.level = 78
+    mega.item = "unknown_item"
+    assert belief_set_key(snapshot, mega) == "manectricmega"
+    base = _mon("manectric", 100, ("electric",), ("thunderbolt",))
+    base.level = 84
+    base.item = "unknown_item"
+    assert belief_set_key(snapshot, base) == "manectric"
+    charizard = _mon("charizard", 100, ("fire", "flying"), ("dragondance", "flareblitz"))
+    charizard.level = 74
+    charizard.item = "unknown_item"
+    assert belief_set_key(snapshot, charizard) == "charizardmegax"
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = mega
+    battle.opponent_team = {"m": mega}
+    state = _state(poke_engine, battle, snapshot, "", None)
+    active = state.side_two.pokemon[0]
+    assert active.id == "manectric"
+    assert active.item == "manectite"
+    assert active.level == 78
+    assert active.mega_evolved is False
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert any(row.move_choice.endswith("-mega") for row in result.s2)
+
+
+def test_hidden_power_does_not_promote_a_base_manectric_to_mega() -> None:
+    from geonbubot.engine.native import belief_set_key
+
+    snapshot = load_sets()
+    manectric = _mon("manectric", 100, ("electric",), ("hiddenpowerice", "thunderbolt"))
+    manectric.level = 84
+    manectric.item = "unknown_item"
+    assert belief_set_key(snapshot, manectric) == "manectric"
+
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = manectric
+    battle.opponent_team = {"m": manectric}
+    state = _state(poke_engine, battle, snapshot, "", None)
+    active = state.side_two.pokemon[0]
+    assert active.id == "manectric"
+    assert active.item == "choicespecs"
+    assert active.level == 84
+
+
+def test_mega_rayquaza_blocks_a_second_pad_mega() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _is_mega_stone, belief_set_key
+
+    snapshot = load_sets()
+    rayquaza = _mon(
+        "rayquaza",
+        100,
+        ("dragon", "flying"),
+        ("dragonascent", "dragondance", "earthquake", "extremespeed"),
+    )
+    rayquaza.level = 65
+    rayquaza.item = "unknown_item"
+    assert belief_set_key(snapshot, rayquaza) == "rayquazamega"
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = rayquaza
+    battle.opponent_team = {"r": rayquaza}
+    battle.battle_tag = "rayquaza-mega-pad"
+    for salt in range(8):
+        state = _state(poke_engine, battle, snapshot, "", None, salt)
+        active = state.side_two.pokemon[0]
+        assert active.id == "rayquaza"
+        assert active.level == 65
+        stones = [mon for mon in state.side_two.pokemon if mon.hp > 0 and _is_mega_stone(mon.item)]
+        assert stones == []
+
+
+def test_unrevealed_pad_can_hold_the_team_mega_stone() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _is_mega_species, _is_mega_stone, _mega_keys
+
+    snapshot = load_sets()
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.battle_tag = "pad-mega"
+    found = False
+    for salt in range(12):
+        state = _state(poke_engine, battle, snapshot, "", None, salt)
+        pads = [
+            mon
+            for mon in state.side_two.pokemon
+            if mon.hp > 0 and mon.id != "golem" and _mega_keys(snapshot, mon.id)
+        ]
+        stones = [mon for mon in state.side_two.pokemon if mon.hp > 0 and _is_mega_stone(mon.item)]
+        assert all(not _is_mega_species(mon.id) for mon in state.side_two.pokemon if mon.hp > 0)
+        assert len(stones) <= 1
+        if pads:
+            assert len(stones) == 1
+            found = True
+            break
+    assert found
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 
