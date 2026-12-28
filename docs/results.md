@@ -683,3 +683,38 @@ The 50-game hidden-team row is the 16-14 sample plus the next 20
 games, which finished 5-15. Hidden teams stay off. The live chooser
 keeps the mapper and legal-pad fixes. A 100-game confirmation was not
 run. Local gates were not replayed. No public ladder game was played.
+
+## Mega-set screens, 2026-12-28
+
+Date: 2026-12-28. Control is `e22cdea`. Learning was off. Live search
+stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above. These 30-game rows are screens, not a
+champion remeasure. None cleared 55%.
+
+The live generator writes a mega forme as the base species, often at
+the mega set's lower level. Search had been filling the base set, so a
+level-78 Manectric was modeled as Choice Specs. Public level, a
+revealed stone, or Dragon Ascent now selects the mega pin. Until a
+mega is revealed, one unrevealed pad can hold that unused stone. The
+engine id stays the battle species so Mega Evolution can still happen.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+| `e5abaa5` mega lookup | Foul Play | 30 | 14 | 16 | 0.467 | 0.302-0.639 | 128.1 |
+| `779fcdc` pad mega | Foul Play | 30 | 15 | 15 | 0.500 | 0.332-0.668 | 152.3 |
+| `779fcdc` at 800 ms/world | Foul Play | 30 | 13 | 17 | 0.433 | 0.274-0.608 | 248.0 |
+| `5b266f8` visit share | Foul Play | 30 | 9 | 21 | 0.300 | 0.167-0.479 | |
+| `df799c0` item/ability roles | Foul Play | 30 | 14 | 16 | 0.467 | 0.302-0.639 | |
+
+The pad-mega sample averaged 38.1 turns and 2,685,051 summed root
+visits per turn. Visit share and the 800 ms budget were reverted or
+left off. Item and ability conditioning was reverted. The live chooser
+keeps the mega lookup and the pad-mega fill, still at 400 ms and visit
+averages. A 20-game local sample on that build finished 19-1 versus
+max-damage (0.950, 0.764-0.991) and 17-3 versus SimpleHeuristics
+(0.850, 0.640-0.948). Those 20-game intervals are wide. A 100-game
+confirmation was not run. No public ladder game was played.

@@ -9,6 +9,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- Native search now looks up a mega randbats set from public level, a revealed stone, or Dragon Ascent, and can give one unrevealed pad that unused mega set. The engine id stays the battle species so Mega Evolution can still happen.
 - Native search now sends pokedex weights, keeps the full moveset, sets `force_switch` on pivot and faint requests, keeps fainted Mega Evolutions on the party, and maps Hidden Power engine ids back to Showdown. Unrevealed opponent slots are padded with pre-mega species and at most one mega stone.
 - Mega Stone detection now recognizes items such as Venusaurite, Yanmega and Meganium are not treated as Mega formes, Struggle is kept when every known move is spent, and padded teams keep one forme per base species.
 - Native search reconstructs Wish, Future Sight, Yawn, Taunt and Encore durations, Disable, Torment, Substitute hits, and accuracy boosts from the replay log and poke-env counters. Rest sleep now uses the engine 3-2-1 clock, and sleep/Toxic counters are sent by default.
@@ -24,6 +25,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The clock-fix remeasure on `6abece5` is in `docs/results.md`. Foul Play finished 21-29, mean 34.2 turns and 102.5 s/game. Local gates stayed at 47-3 versus SimpleHeuristics and 50-0 versus max-damage.
 - The 2026-12-28 belief-determinization screen is in `docs/results.md`. Conditioning worlds on revealed roles and occurrence-weighted items finished 37-63 against Foul Play, versus 39-61 for `8621445`. The live chooser stays at `8621445`. Local gates stayed at 43-7 versus SimpleHeuristics and 50-0 versus max-damage.
 - The 2026-12-28 engine-state screens are in `docs/results.md`. Mapper fixes finished 10-20 and 12-18 against Foul Play. Replay-prior hidden teams finished 21-29 over 50 games and stay off.
+- The 2026-12-28 mega-set screens are in `docs/results.md`. Pad-mega fill finished 15-15 against Foul Play. Visit share finished 9-21 and was reverted. The 55% Foul Play gate was not met.
 
 ## [0.3.0] - 2026-12-18
 
