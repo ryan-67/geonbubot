@@ -28,7 +28,6 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 | --- | --- | --- |
 | Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted members kept, opponent padded to six pre-mega species |
 | Opponent level and stats | Showdown `pokemon.level` plus the pinned spread | A revealed level wins over the set level. Stone holders keep the mega forme level before they evolve |
-| Stone holder before Mega | Revealed level versus the pre-mega and mega set levels | A unique mega-level match fills that mega set's item, role, and moves. The engine id stays the current forme until it Mega Evolves |
 | Item | poke-env `pokemon.item` | A known item is copied. `None` and `""` are no item. `unknown_item` is filled from a legal implied item or the set |
 | Weight | Gen 6 pokedex `weightkg` | `Pokemon.weight_kg`. A missing weight is sent as 1 kg |
 | Force switch / trap | `battle.force_switch`, fainted active, `battle.trapped` | `Side.force_switch` and `Side.force_trapped` |
