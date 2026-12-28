@@ -525,18 +525,7 @@ def _role_weights(
     if not species:
         return [(None, 1.0)]
     revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
-    item = _revealed_item_name(active) or None
-    ability_raw = getattr(active, "ability", None)
-    ability = (
-        normalize_name(str(ability_raw))
-        if ability_raw not in (None, "", "unknown_ability")
-        else None
-    )
-    posterior = update_posterior(
-        species,
-        Evidence(moves=frozenset(revealed), item=item, ability=ability),
-        snapshot,
-    )
+    posterior = update_posterior(species, Evidence(moves=frozenset(revealed)), snapshot)
     ranked = sorted(posterior.roles, key=lambda role: role.posterior, reverse=True)
     ranked = [role for role in ranked if role.posterior > 0][: max(1, worlds)]
     if not ranked:
@@ -674,7 +663,7 @@ def _party(
                     pokemon,
                     snapshot,
                     "",
-                    _posterior_role(snapshot, pokemon, set_key),
+                    _heaviest_role(snapshot, set_key),
                     allow_fainted=True,
                     fill=pad,
                     legal=None,
@@ -945,27 +934,6 @@ def _role_move_names(snapshot: RandbatsSnapshot, species: str, role: str | None)
         names = [engine_move_id(option.name) for option in ordered if option.name]
         return names or ["tackle"]
     return ["tackle"]
-
-
-def _posterior_role(snapshot: RandbatsSnapshot, pokemon: object, species: str) -> str | None:
-    """Heaviest role still compatible with this revealed Pokémon."""
-    revealed = frozenset(normalize_name(getattr(move, "id", "")) for move in _move_values(pokemon))
-    item = _revealed_item_name(pokemon) or None
-    ability_raw = getattr(pokemon, "ability", None)
-    ability = (
-        normalize_name(str(ability_raw))
-        if ability_raw not in (None, "", "unknown_ability")
-        else None
-    )
-    posterior = update_posterior(
-        species,
-        Evidence(moves=revealed, item=item, ability=ability),
-        snapshot,
-    )
-    alive = [role for role in posterior.roles if role.posterior > 0]
-    if not alive:
-        return _heaviest_role(snapshot, species)
-    return max(alive, key=lambda role: role.posterior).role
 
 
 def _heaviest_role(snapshot: RandbatsSnapshot, species: str) -> str | None:
