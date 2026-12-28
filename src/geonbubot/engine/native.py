@@ -1038,6 +1038,7 @@ def _sample_hidden(
         for species, weight in freq.items()
         if int(weight) > 0
         and species not in revealed
+        and "mega" not in species
         and _base_species(species) not in taken_bases
         and _pokedex_bases(species) is not None
     ]

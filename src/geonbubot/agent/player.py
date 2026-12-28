@@ -74,7 +74,7 @@ class GeonbuPlayer(Player):
         )
         self.policy_weight = 0.0
         self.world_ms = 400
-        self.hidden_teams = False
+        self.hidden_teams = True
         self.switch_prior = False
         self.early_hazard = False
         self.hazard_stay = False
