@@ -287,7 +287,7 @@ def world_search(
     import poke_engine
 
     target = max(1, worlds)
-    roles = _role_weights(battle, snapshot, target, implied_item)
+    roles = _role_weights(battle, snapshot, target)
     plans = _expand_worlds(roles, target)
     parsed = _parse_turn(battle)
     jobs: list[tuple[object, float]] = []

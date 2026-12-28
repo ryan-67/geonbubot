@@ -816,20 +816,7 @@ def _belief(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "") -> t
     if not species:
         return 1.0, 1.0
     revealed = frozenset(normalize_name(move) for move in getattr(pokemon, "moves", {}))
-    raw_item = getattr(pokemon, "item", None)
-    raw_ability = getattr(pokemon, "ability", None)
-    item = None
-    if raw_item not in (None, "", "unknown_item"):
-        item = normalize_name(str(getattr(raw_item, "name", raw_item))) or None
-    ability = None
-    if raw_ability not in (None, "", "unknown_ability"):
-        ability = normalize_name(str(getattr(raw_ability, "name", raw_ability))) or None
-    evidence = Evidence(
-        moves=revealed,
-        ability=ability,
-        item=item,
-        implied_item=implied or None,
-    )
+    evidence = Evidence(moves=revealed, implied_item=implied or None)
     posterior = update_posterior(species, evidence, snapshot)
     alive = [role for role in posterior.roles if role.posterior > 0]
     top = max((role.posterior for role in alive), default=1.0)
