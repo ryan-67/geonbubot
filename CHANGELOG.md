@@ -10,6 +10,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Fixed
 
 - Native search now sends pokedex weights, keeps the full moveset, sets `force_switch` on pivot and faint requests, keeps fainted Mega Evolutions on the party, and maps Hidden Power engine ids back to Showdown. Unrevealed opponent slots are padded with pre-mega species and at most one mega stone.
+- Mega Stone detection now recognizes items such as Venusaurite, Yanmega and Meganium are not treated as Mega formes, Struggle is kept when every known move is spent, and padded teams keep one forme per base species.
 - Native search reconstructs Wish, Future Sight, Yawn, Taunt and Encore durations, Disable, Torment, Substitute hits, and accuracy boosts from the replay log and poke-env counters. Rest sleep now uses the engine 3-2-1 clock, and sleep/Toxic counters are sent by default.
 - Future Sight clears when it lands and expires after three turns. Wish expires on the following request and ignores a failed Wish. Rest sleep is tracked per species from the Rest status line, and Rest sleep no longer also sends a non-zero `sleep_turns` clock.
 - Native search keeps a recharge turn and a Truant loaf turn inside MCTS. A recharge request used to return nothing, and poke-env's `must_recharge` flag stayed set after the recharge.

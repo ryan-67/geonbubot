@@ -321,7 +321,13 @@ def _switch_matches(pokemon: object, name: str) -> bool:
 
 
 def _forme_key(ident: str) -> str:
-    return ident.replace("megax", "").replace("megay", "").replace("mega", "")
+    if ident.endswith("megax"):
+        return ident[: -len("megax")]
+    if ident.endswith("megay"):
+        return ident[: -len("megay")]
+    if ident.endswith("mega") and ident != "yanmega":
+        return ident[: -len("mega")]
+    return ident
 
 
 def _showdown_move_id(name: str) -> str:

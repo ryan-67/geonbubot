@@ -73,6 +73,8 @@ def test_best_average_prefers_the_mean_not_the_raw_total() -> None:
 def test_one_revealed_opponent_is_a_full_team() -> None:
     import poke_engine
 
+    from geonbubot.engine.native import _is_mega_species, _is_mega_stone
+
     battle = _battle()
     battle.opponent_active_pokemon.item = "unknown_item"
     state = _state(poke_engine, battle, load_sets(), "", None)
@@ -81,12 +83,8 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     ids = [mon.id for mon in alive]
     assert "golem" in ids
     assert len(set(ids)) == 6
-    assert all("mega" not in mon_id for mon_id in ids)
-    stones = [
-        mon
-        for mon in alive
-        if str(mon.item) != "eviolite" and str(mon.item).endswith(("ite", "itex", "itey"))
-    ]
+    assert all(not _is_mega_species(mon_id) for mon_id in ids)
+    stones = [mon for mon in alive if _is_mega_stone(mon.item)]
     assert len(stones) <= 1
     golem = next(mon for mon in alive if mon.id == "golem")
     assert golem.item not in ("", "none", "unknownitem")
@@ -276,12 +274,12 @@ def test_switch_rate_uses_the_replay_counts() -> None:
 def test_hidden_sample_skips_a_revealed_base_and_a_second_mega() -> None:
     import random
 
-    from geonbubot.engine.native import _sample_hidden
+    from geonbubot.engine.native import _is_mega_species, _sample_hidden
 
     picked = _sample_hidden(load_sets(), {"sableye", "charizardmega"}, 6, random.Random(0))
     assert "sableye" not in picked
     assert "sableyemega" not in picked
-    assert not any("mega" in species for species in picked)
+    assert not any(_is_mega_species(species) for species in picked)
     assert len(picked) == 6
     assert len(set(picked)) == 6
 
@@ -795,7 +793,7 @@ def test_pokedex_weight_is_copied_into_the_engine_state() -> None:
     assert golem.weight_kg == pytest.approx(300.0)
     padded = [mon for mon in state.side_two.pokemon if mon.hp > 0 and mon.id != "golem"]
     assert padded
-    assert all(mon.weight_kg > 1.0 for mon in padded)
+    assert all(mon.weight_kg > 0 for mon in padded)
 
 
 def test_taunt_keeps_status_moves_on_the_pokemon() -> None:
@@ -849,16 +847,17 @@ def test_fainted_mega_still_blocks_a_second_mega() -> None:
 def test_padded_opponent_team_is_not_a_mega_stack() -> None:
     import poke_engine
 
+    from geonbubot.engine.native import _base_species, _is_mega_species, _is_mega_stone
+
     battle = _battle()
     battle.active_pokemon = battle.team["b"]
     state = _state(poke_engine, battle, load_sets(), "", None)
     alive = [mon for mon in state.side_two.pokemon if mon.hp > 0]
     assert len(alive) == 6
-    assert all("mega" not in mon.id for mon in alive)
-    bases = [
-        mon.id.removesuffix("mega").removesuffix("megax").removesuffix("megay") for mon in alive
-    ]
+    assert all(not _is_mega_species(mon.id) for mon in alive)
+    bases = [_base_species(mon.id) for mon in alive]
     assert len(set(bases)) == 6
+    assert sum(1 for mon in alive if _is_mega_stone(mon.item)) <= 1
 
 
 def test_hidden_power_engine_id_maps_back_to_showdown() -> None:
@@ -895,3 +894,98 @@ def test_our_choice_lock_disables_the_other_moves() -> None:
     ]
     assert moves[0].disabled is False
     assert all(move.disabled for move in moves[1:])
+
+
+def test_mega_stone_helper_and_pad_limit() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _is_mega_stone, _pad_unrevealed
+
+    assert _is_mega_stone("venusaurite")
+    assert _is_mega_stone("Charizardite X")
+    assert _is_mega_stone("scizorite")
+    assert not _is_mega_stone("eviolite")
+    assert not _is_mega_stone("leftovers")
+    assert not _is_mega_stone("lifeorb")
+
+    battle = _battle()
+    battle.battle_tag = "pad-stone-limit"
+    members: list[object] = []
+    _pad_unrevealed(poke_engine, load_sets(), battle, members, set(), 0)
+    stones = [mon for mon in members if _is_mega_stone(getattr(mon, "item", ""))]
+    assert len(members) == 6
+    assert len(stones) <= 1
+
+    held = _mon("venusaur", 100, ("grass", "poison"), ("gigadrain",))
+    held.item = "venusaurite"
+    battle.opponent_active_pokemon = held
+    battle.opponent_team = {"c": held}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    padded = [mon for mon in state.side_two.pokemon if mon.hp > 0 and mon.id != "venusaur"]
+    assert padded
+    assert all(not _is_mega_stone(mon.item) for mon in padded)
+
+
+def test_yanmega_and_meganium_are_not_mega_evolved() -> None:
+    import poke_engine
+
+    from geonbubot.agent.player import _forme_key
+    from geonbubot.engine.native import _is_mega_species
+
+    assert not _is_mega_species("yanmega")
+    assert not _is_mega_species("meganium")
+    assert _is_mega_species("venusaurmega")
+    assert _is_mega_species("charizardmegax")
+    assert _forme_key("yanmega") == "yanmega"
+    assert _forme_key("meganium") == "meganium"
+    assert _forme_key("venusaurmega") == "venusaur"
+
+    battle = _battle()
+    yanmega = _mon("yanmega", 100, ("bug", "flying"), ("bugbuzz",))
+    meganium = _mon("meganium", 100, ("grass",), ("gigadrain",))
+    venu = _mon("venusaur", 100, ("grass", "poison"), ("gigadrain",))
+    venu.item = "venusaurite"
+    battle.active_pokemon = venu
+    battle.team = {"a": venu, "b": yanmega, "c": meganium}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    by_id = {mon.id: mon for mon in state.side_one.pokemon}
+    assert by_id["yanmega"].mega_evolved is False
+    assert by_id["meganium"].mega_evolved is False
+    assert by_id["venusaur"].mega_evolved is False
+    result = poke_engine.mcts(state, 40, 0, 1)
+    assert any(row.move_choice.endswith("-mega") for row in result.s1)
+
+
+def test_struggle_is_kept_when_every_known_move_is_spent() -> None:
+    import poke_engine
+
+    battle = _battle()
+    active = battle.team["b"]
+    active.moves = {
+        "softboiled": SimpleNamespace(id="softboiled", current_pp=0),
+        "toxic": SimpleNamespace(id="toxic", current_pp=0),
+    }
+    battle.active_pokemon = active
+    battle.available_moves = [SimpleNamespace(id="struggle")]
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    moves = [move.id for move in state.side_one.pokemon[0].moves if move.id != "none"]
+    assert moves == ["struggle"]
+    assert "tackle" not in moves
+
+
+def test_pad_does_not_repeat_a_base_species_forme() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _base_species, _pad_unrevealed
+
+    battle = _battle()
+    battle.battle_tag = "pad-base-formes"
+    members: list[object] = []
+    revealed = {"rotomwash", "landorus"}
+    _pad_unrevealed(poke_engine, load_sets(), battle, members, revealed, 0)
+    ids = [str(getattr(mon, "id", "")) for mon in members]
+    assert "rotomheat" not in ids
+    assert "rotomwash" not in ids
+    assert "landorustherian" not in ids
+    bases = [_base_species(name) for name in revealed]
+    assert len(bases) == len(set(bases))

@@ -643,7 +643,7 @@ def _party(
                 role,
                 allow_fainted=True,
                 fill=pad,
-                legal=None,
+                legal={"struggle"} if not pad and _only_struggle(battle) else None,
                 status_clocks=status_clocks,
                 rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
             )
@@ -726,7 +726,7 @@ def _pokemon(
         status=_status(pokemon),
         sleep_turns=(0 if rest_turns > 0 else (_sleep_turns(pokemon) if status_clocks else 0)),
         rest_turns=rest_turns,
-        mega_evolved="mega" in species,
+        mega_evolved=_is_mega_species(species),
         weight_kg=_weight_kg(species),
         moves=[
             poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
@@ -859,6 +859,13 @@ def _side(
             tailwind=_flag(conditions, "tailwind", turn, duration=4),
         ),
     )
+
+
+def _only_struggle(battle: object) -> bool:
+    """True when Showdown's request offers only Struggle."""
+    raw = getattr(battle, "available_moves", None) or []
+    ids = [normalize_name(str(getattr(move, "id", "") or "")) for move in raw]
+    return ids == ["struggle"]
 
 
 def _move_values(pokemon: object) -> list[object]:
@@ -1029,7 +1036,7 @@ def _sample_hidden(
     raw_freq = _hidden_prior().get("species")
     freq = raw_freq if isinstance(raw_freq, dict) else {}
     taken_bases = {_base_species(species) for species in revealed}
-    mega = any("mega" in species for species in revealed)
+    mega = any(_is_mega_species(species) for species in revealed)
     type_count: Counter[str] = Counter()
     for species in revealed:
         type_count.update(_species_types(species))
@@ -1038,7 +1045,7 @@ def _sample_hidden(
         for species, weight in freq.items()
         if int(weight) > 0
         and species not in revealed
-        and "mega" not in species
+        and not _is_mega_species(species)
         and _base_species(species) not in taken_bases
         and _pokedex_bases(species) is not None
     ]
@@ -1048,7 +1055,7 @@ def _sample_hidden(
     while len(picked) < need and pool and guard < 800:
         guard += 1
         species = _weighted_pick(rng, pool)
-        if mega and "mega" in species:
+        if mega and _is_mega_species(species):
             pool = [(name, weight) for name, weight in pool if name != species]
             continue
         types = _species_types(species)
@@ -1059,7 +1066,7 @@ def _sample_hidden(
                 continue
         picked.append(species)
         taken_bases.add(_base_species(species))
-        if "mega" in species:
+        if _is_mega_species(species):
             mega = True
         type_count.update(types)
         pool = [
@@ -1083,20 +1090,38 @@ def _weighted_pick(rng: random.Random, pool: list[tuple[str, int]]) -> str:
 
 def _pad_candidate(species: str, revealed: set[str]) -> bool:
     """Unrevealed fill uses pre-mega species. Mega formes are not bench mons."""
-    if not species or "mega" in species or species in revealed:
+    if not species or _is_mega_species(species) or species in revealed:
         return False
     taken = {_base_species(name) for name in revealed}
     return _base_species(species) not in taken
 
 
+def _is_mega_stone(item: object) -> bool:
+    """True for a Gen 6 Mega Stone. Eviolite is not a Mega Stone."""
+    ident = normalize_name(str(item or ""))
+    return bool(ident) and ident != "eviolite" and ident.endswith(("ite", "itex", "itey"))
+
+
+def _is_mega_species(species: str) -> bool:
+    """True for a Mega forme. Yanmega and Meganium are ordinary species."""
+    ident = normalize_name(species)
+    if not ident or ident in {"yanmega", "meganium"}:
+        return False
+    entry = _pokedex().get(ident)
+    if isinstance(entry, Mapping):
+        forme = str(entry.get("forme", "") or "")
+        if forme in {"Mega", "Mega-X", "Mega-Y"}:
+            return True
+    return ident.endswith(("mega", "megax", "megay"))
+
+
 def _team_has_mega(members: list[object], revealed: set[str]) -> bool:
-    if any("mega" in name for name in revealed):
+    if any(_is_mega_species(name) for name in revealed):
         return True
     for mon in members:
         if bool(getattr(mon, "mega_evolved", False)):
             return True
-        item = normalize_name(str(getattr(mon, "item", "") or ""))
-        if item != "eviolite" and item.endswith(("ite", "itex", "itey")):
+        if _is_mega_stone(getattr(mon, "item", "")):
             return True
     return False
 
@@ -1107,8 +1132,13 @@ def _base_species(species: str) -> str:
         base = normalize_name(str(entry.get("baseSpecies", "")))
         if base:
             return base
-    if species.endswith("mega"):
-        return species[: -len("mega")]
+    if _is_mega_species(species):
+        if species.endswith("megax"):
+            return species[: -len("megax")]
+        if species.endswith("megay"):
+            return species[: -len("megay")]
+        if species.endswith("mega"):
+            return species[: -len("mega")]
     return species
 
 
@@ -1205,17 +1235,22 @@ def _pad_unrevealed(
     ]
     rng.shuffle(pool)
     mega_used = _team_has_mega(members, revealed)
+    taken_bases = {_base_species(name) for name in revealed}
     for species in pool:
         if need <= 0:
             return
+        base = _base_species(species)
+        if base in taken_bases:
+            continue
         built = _from_species(poke_engine, snapshot, species)
         if built is None:
             continue
-        stone = "mega" in normalize_name(str(getattr(built, "item", "") or ""))
+        stone = _is_mega_stone(getattr(built, "item", ""))
         if stone and mega_used:
             continue
         members.append(built)
         revealed.add(species)
+        taken_bases.add(base)
         if stone:
             mega_used = True
         need -= 1
@@ -1250,7 +1285,7 @@ def _from_species(poke_engine: object, snapshot: RandbatsSnapshot, species: str)
             special_defense=computed.spd,
             speed=computed.spe,
             status="NONE",
-            mega_evolved="mega" in species,
+            mega_evolved=_is_mega_species(species),
             weight_kg=_weight_kg(species),
             moves=[
                 poke_engine.Move(id=name, pp=pp)  # type: ignore[attr-defined]
@@ -1435,7 +1470,7 @@ def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
     base species is. Mega formes keep their own id.
     """
     ident = normalize_name(str(name)) or "pikachu"
-    if "mega" in ident or _in_sets(snapshot, ident):
+    if _is_mega_species(ident) or _in_sets(snapshot, ident):
         return ident
     entry = _pokedex().get(ident)
     if isinstance(entry, Mapping):
