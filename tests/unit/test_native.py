@@ -118,6 +118,27 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     assert golem.item != "eviolite"
 
 
+def test_mega_level_reveals_the_stone_before_evolution() -> None:
+    import poke_engine
+
+    battle = _battle()
+    gardevoir = _mon("gardevoir", 100, ("psychic", "fairy"), ("moonblast",))
+    gardevoir.level = 78
+    gardevoir.item = "unknown_item"
+    gardevoir.stats = {}
+    battle.opponent_active_pokemon = gardevoir
+    battle.opponent_team = {"c": gardevoir}
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "gardevoir"
+    assert mapped.item == "gardevoirite"
+
+    gardevoir.level = 81
+    plain = _state(poke_engine, battle, load_sets(), "", None)
+    mapped = plain.side_two.pokemon[0]
+    assert mapped.item != "gardevoirite"
+
+
 def test_opponent_stats_use_the_showdown_level() -> None:
     import poke_engine
 
