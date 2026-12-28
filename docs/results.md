@@ -759,3 +759,27 @@ or under 48% and were reverted. The live chooser keeps the empty-item,
 per-species item hint, and revealed-level fixes. None of these screens
 cleared 55%. A 100-game confirmation was not run. Local gates were not
 replayed. No public ladder game was played.
+
+## Combined item, level, and mega-set screen, 2026-12-28
+
+Date: 2026-12-28. The build is `300f04f`, which keeps the empty-item,
+per-species hint, and revealed-level fixes from `a97a3b7` together with
+mega-set lookup and the unused pad stone. Learning was off. Live search
+stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above.
+
+Before this screen, revealed Hidden Power ids were compared with
+engine ids, and a level-65 Rayquaza did not count as the team's mega.
+Those two mapping bugs were fixed in `300f04f`.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `300f04f` combined | Foul Play | 50 | 25 | 25 | 0.500 | 0.366-0.634 | 148.0 | 31.0 | 1924227 |
+
+The 50-game row is 25-25, short of 28 wins. A 100-game confirmation
+and the 200-game local gates were not run. No public ladder game was
+played.
