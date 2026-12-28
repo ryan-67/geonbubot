@@ -1054,6 +1054,58 @@ def test_public_level_selects_the_mega_randbats_set() -> None:
     assert any(row.move_choice.endswith("-mega") for row in result.s2)
 
 
+def test_hidden_power_does_not_promote_a_base_manectric_to_mega() -> None:
+    from geonbubot.engine.native import belief_set_key
+
+    snapshot = load_sets()
+    manectric = _mon("manectric", 100, ("electric",), ("hiddenpowerice", "thunderbolt"))
+    manectric.level = 84
+    manectric.item = "unknown_item"
+    assert belief_set_key(snapshot, manectric) == "manectric"
+
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = manectric
+    battle.opponent_team = {"m": manectric}
+    state = _state(poke_engine, battle, snapshot, "", None)
+    active = state.side_two.pokemon[0]
+    assert active.id == "manectric"
+    assert active.item == "choicespecs"
+    assert active.level == 84
+
+
+def test_mega_rayquaza_blocks_a_second_pad_mega() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _is_mega_stone, belief_set_key
+
+    snapshot = load_sets()
+    rayquaza = _mon(
+        "rayquaza",
+        100,
+        ("dragon", "flying"),
+        ("dragonascent", "dragondance", "earthquake", "extremespeed"),
+    )
+    rayquaza.level = 65
+    rayquaza.item = "unknown_item"
+    assert belief_set_key(snapshot, rayquaza) == "rayquazamega"
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    battle.opponent_active_pokemon = rayquaza
+    battle.opponent_team = {"r": rayquaza}
+    battle.battle_tag = "rayquaza-mega-pad"
+    for salt in range(8):
+        state = _state(poke_engine, battle, snapshot, "", None, salt)
+        active = state.side_two.pokemon[0]
+        assert active.id == "rayquaza"
+        assert active.level == 65
+        stones = [mon for mon in state.side_two.pokemon if mon.hp > 0 and _is_mega_stone(mon.item)]
+        assert stones == []
+
+
 def test_unrevealed_pad_can_hold_the_team_mega_stone() -> None:
     import poke_engine
 

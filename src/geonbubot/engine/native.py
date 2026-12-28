@@ -1127,7 +1127,11 @@ def _is_mega_species(species: str) -> bool:
     return ident.endswith(("mega", "megax", "megay"))
 
 
-def _team_has_mega(members: list[object], revealed: set[str]) -> bool:
+def _team_has_mega(
+    members: list[object],
+    revealed: set[str],
+    snapshot: RandbatsSnapshot | None = None,
+) -> bool:
     if any(_is_mega_species(name) for name in revealed):
         return True
     for mon in members:
@@ -1135,7 +1139,32 @@ def _team_has_mega(members: list[object], revealed: set[str]) -> bool:
             return True
         if _is_mega_stone(getattr(mon, "item", "")):
             return True
+        if snapshot is not None and _member_claims_mega_set(snapshot, mon):
+            return True
     return False
+
+
+def _member_claims_mega_set(snapshot: RandbatsSnapshot, mon: object) -> bool:
+    """True for a stone-free mega set, such as Rayquaza with Dragon Ascent.
+
+    The engine id stays ``rayquaza`` and the item is Choice Band or Life Orb,
+    so a stone check alone misses the team's one mega.
+    """
+    species = normalize_name(str(getattr(mon, "id", "") or ""))
+    if not species:
+        return False
+    moves = {
+        engine_move_id(str(getattr(move, "id", "") or ""))
+        for move in getattr(mon, "moves", []) or []
+    }
+    if "dragonascent" in moves:
+        return True
+    level = _positive(getattr(mon, "level", 0), 0)
+    if not level:
+        return False
+    base = _base_species(species)
+    matched = [key for key in _mega_keys(snapshot, base) if _set_level(snapshot, key) == level]
+    return bool(matched) and level != _set_level(snapshot, base)
 
 
 def _base_species(species: str) -> str:
@@ -1246,7 +1275,7 @@ def _pad_unrevealed(
             if _pad_candidate(normalize_name(species_set.species), revealed)
         ]
         rng.shuffle(pool)
-        mega_used = _team_has_mega(members, revealed)
+        mega_used = _team_has_mega(members, revealed, snapshot)
         taken_bases = {_base_species(name) for name in revealed}
         for species in pool:
             if need <= 0:
@@ -1281,7 +1310,7 @@ def _assign_pad_mega(
     The generator prefers a mega forme until the team already has one. A pad
     that keeps the base set never threatens Mega Evolution.
     """
-    if _team_has_mega(members, known):
+    if _team_has_mega(members, known, snapshot):
         return
     choices: list[tuple[int, str, list[str]]] = []
     for index, mon in enumerate(members):
@@ -1559,7 +1588,7 @@ def belief_set_key(
     stone_key = _mega_key_for_stone(snapshot, battle_id, revealed_item)
     if stone_key:
         return stone_key
-    moves = {normalize_name(str(getattr(move, "id", move) or "")) for move in _move_values(pokemon)}
+    moves = {engine_move_id(str(getattr(move, "id", move) or "")) for move in _move_values(pokemon)}
     if "dragonascent" in moves:
         mega = _mega_keys(snapshot, battle_id)
         if mega:
@@ -1594,6 +1623,14 @@ def _mega_open(team: object, active: object) -> bool:
             return False
         item = _revealed_item_name(pokemon)
         if item and _is_mega_stone(item):
+            return False
+        moves = {
+            engine_move_id(str(getattr(move, "id", move) or "")) for move in _move_values(pokemon)
+        }
+        if "dragonascent" in moves:
+            return False
+        level = _positive(getattr(pokemon, "level", 0), 0)
+        if species == "rayquaza" and level == 65:
             return False
     return True
 
