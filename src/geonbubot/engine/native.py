@@ -1807,7 +1807,7 @@ def _forme_from_log(pokemon: object, battle: object | None) -> str:
             continue
         if parts[1] == "-mega" and len(parts) > 3:
             mega = True
-            stone = normalize_name(parts[3])
+            stone = normalize_name(parts[-1])
             base = normalize_name(str(getattr(pokemon, "species", "") or ""))
             guess = base + "mega"
             if stone.endswith("x"):
