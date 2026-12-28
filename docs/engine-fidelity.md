@@ -26,7 +26,10 @@ Live loopback `gen6randombattle` games were used for the clock fields.
 
 | Field | Source | What the engine receives |
 | --- | --- | --- |
-| Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted slots dropped, opponent padded to six |
+| Party, HP, boosts, status, hazards | poke-env battle | Active first, fainted members kept, opponent padded to six pre-mega species |
+| Weight | Gen 6 pokedex `weightkg` | `Pokemon.weight_kg`. A missing weight is sent as 1 kg |
+| Force switch / trap | `battle.force_switch`, fainted active, `battle.trapped` | `Side.force_switch` and `Side.force_trapped` |
+| Our moveset | Known moves, not the current request filter | Taunt, Disable, and Choice lock stay engine flags so later turns still have the other moves |
 | Weather | Replay log start turn | Turns remaining. Duration 5, or 8 with the matching rock on move or ability weather |
 | Trick Room | `battle.fields` start turn | Turns remaining out of 5 |
 | Reflect / Light Screen | `side_conditions` start turn | Turns remaining out of 5, or 8 with Light Clay or after the screen has already lasted 5 turns |
@@ -132,8 +135,9 @@ Rest, and Toxic counters.
   substitute is up and does not record remaining substitute HP. After
   `|-activate| Substitute`, search sends one tenth of max HP.
 - Hidden opponent items and abilities are still sampled from the pinned set.
-- Unrevealed bench species are padded. `hidden_teams` samples from the replay
-  prior when that flag is on.
+- Unrevealed bench species are padded with pre-mega formes and at most one
+  mega stone. `hidden_teams` samples from the replay prior when that flag is
+  on. The flag stays off.
 - The engine itself is an approximation of Pokémon Showdown. It is not the
   simulator the smoke battle uses.
 - If the extension is not installed, search returns the one-ply action and
