@@ -1214,6 +1214,25 @@ def test_bench_pokemon_does_not_inherit_the_active_mega_forme() -> None:
     assert ids.count("gengarmega") == 1
 
 
+def test_later_active_does_not_keep_a_previous_mega_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    golem = Pokemon(6, species="golem")
+    golem.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), golem)
+    battle.replay_log = "\n".join(
+        [
+            "|-mega|p2a: Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega",
+            "|switch|p2a: Golem|Golem, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "golem"
+    assert state.side_two.pokemon[0].mega_evolved is False
+
+
 def test_opponent_battle_formes_use_the_live_forme_id() -> None:
     import poke_engine
     from poke_env.battle.pokemon import Pokemon

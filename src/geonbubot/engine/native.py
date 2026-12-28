@@ -1763,7 +1763,7 @@ def live_species(pokemon: object, battle: object | None = None) -> str:
     # active slot's Mega or forme change.
     if _is_active_pokemon(pokemon, battle):
         logged = _forme_from_log(pokemon, battle)
-        if logged:
+        if logged and _base_species(logged) == _base_species(ident):
             return logged
         if ident == "cherrim" and _sun_is_up(battle):
             return "cherrimsunshine"
