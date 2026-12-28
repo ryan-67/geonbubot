@@ -278,17 +278,13 @@ def mcts_pick(
             weights.append(weight)
         pairs = pool.search(blobs, each)
         for (scores, opponent, visits, _opp_visits), weight in zip(pairs, weights, strict=True):
-            mass, totals, theirs = _accumulate(
-                mass, totals, theirs, scores, opponent, weight, visits
-            )
+            mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
     else:
         for state, weight in jobs:
             scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, each)
-            mass, totals, theirs = _accumulate(
-                mass, totals, theirs, scores, opponent, weight, visits
-            )
+            mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
     if mass <= 0 or not totals:
@@ -319,21 +315,12 @@ def _accumulate(
     scores: dict[tuple[str, bool], float],
     opponent: dict[tuple[str, bool], float],
     weight: float,
-    visits: dict[tuple[str, bool], int] | None = None,
 ) -> tuple[float, dict[tuple[str, bool], float], dict[tuple[str, bool], float]]:
     if not scores:
         return mass, totals, theirs
     mass += weight
-    # Visit share is the DUCT root policy. Averaging Q can promote a rare
-    # action whose mean is noisy.
-    root = sum((visits or {}).values())
-    if visits and root > 0:
-        for key in scores:
-            share = visits.get(key, 0) / root
-            totals[key] = totals.get(key, 0.0) + weight * share
-    else:
-        for key, average in scores.items():
-            totals[key] = totals.get(key, 0.0) + weight * average
+    for key, average in scores.items():
+        totals[key] = totals.get(key, 0.0) + weight * average
     for key, average in opponent.items():
         theirs[key] = theirs.get(key, 0.0) + weight * average
     return mass, totals, theirs
