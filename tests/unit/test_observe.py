@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from geonbubot.belief.book import BattleBook
 from geonbubot.belief.observe import (
+    BattleMemory,
     HpMark,
     book_value,
     last_move_by,
     mover_order,
     observed_fraction,
+    remember_implied_item,
     scarf_from_order,
+    switch_implied_item,
     sync_book,
 )
 from geonbubot.models.features import ActionOption, blank_state
@@ -21,6 +24,16 @@ def test_damage_fraction_ignores_a_heal() -> None:
     assert observed_fraction(mark, 55) == 0.25
     assert observed_fraction(mark, 80) is None
     assert observed_fraction(mark, 90) is None
+
+
+def test_implied_item_does_not_follow_the_next_opponent() -> None:
+    memory = BattleMemory(opp_species="porygon2")
+    remember_implied_item(memory, "porygon2", "eviolite")
+    switch_implied_item(memory, "simisear")
+    assert memory.implied_item == ""
+    memory.opp_species = "simisear"
+    switch_implied_item(memory, "porygon2")
+    assert memory.implied_item == "eviolite"
 
 
 def test_scarf_when_the_slower_side_moved_first() -> None:

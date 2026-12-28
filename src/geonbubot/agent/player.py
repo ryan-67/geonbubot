@@ -25,7 +25,9 @@ from geonbubot.belief.observe import (
     mover_order,
     narrow_items,
     observed_fraction,
+    remember_implied_item,
     scarf_from_order,
+    switch_implied_item,
     sync_book,
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
@@ -355,6 +357,7 @@ def _observe(battle: AbstractBattle, memory: BattleMemory, snapshot: RandbatsSna
     theirs = getattr(battle, "opponent_active_pokemon", None)
     our_species = normalize_name(getattr(ours, "species", "") or "")
     opp_species = normalize_name(getattr(theirs, "species", "") or "")
+    switch_implied_item(memory, opp_species)
     turn = int(getattr(battle, "turn", 1) or 1)
     weather_name, weather_turns = _weather_clock(battle)
     sync_book(
@@ -411,7 +414,7 @@ def _note_damage(
         items=items,
     )
     if len(kept) == 1:
-        memory.implied_item = kept[0]
+        remember_implied_item(memory, opp_species, kept[0])
 
 
 def _note_speed(
@@ -430,7 +433,9 @@ def _note_speed(
         opponent_moved_first=order[0] != our_side,
         our_paralyzed=_status(ours) in {"par", "paralyze"},
     ):
-        memory.implied_item = "choicescarf"
+        remember_implied_item(
+            memory, normalize_name(getattr(theirs, "species", "") or ""), "choicescarf"
+        )
 
 
 def _replay_log(battle: AbstractBattle) -> str:
@@ -454,8 +459,6 @@ def _candidate_items(species: str, snapshot: RandbatsSnapshot, implied: str) -> 
                 name = normalize_name(option.name)
                 if name and name not in found:
                     found.append(name)
-    if implied and implied not in found:
-        found.append(implied)
     return tuple(found[:8])
 
 
@@ -817,9 +820,9 @@ def _likely_item(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "")
     revealed = getattr(pokemon, "item", None)
     if revealed not in (None, "", "unknown_item"):
         return normalize_name(str(getattr(revealed, "name", revealed)))
-    if implied:
-        return implied
     species = str(getattr(pokemon, "species", "") or "")
+    if implied and implied in _candidate_items(species, snapshot, ""):
+        return implied
     if not species:
         return ""
     revealed_moves = frozenset(normalize_name(move) for move in getattr(pokemon, "moves", {}))

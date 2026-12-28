@@ -748,10 +748,10 @@ def _numbers(
     moves: list[str],
 ) -> _Nums:
     stats = getattr(pokemon, "stats", None) or {}
-    level = _positive(getattr(pokemon, "level", 0), 0)
-    if isinstance(stats, Mapping) and stats.get("hp") and level:
+    battle_level = _positive(getattr(pokemon, "level", 0), 0)
+    if isinstance(stats, Mapping) and stats.get("hp") and battle_level:
         return _Nums(
-            level=level,
+            level=battle_level,
             hp=int(stats["hp"]),
             atk=_positive(stats.get("atk"), 1),
             defn=_positive(stats.get("def"), 1),
@@ -764,15 +764,19 @@ def _numbers(
         key: int(bases[key]) for key in ("hp", "atk", "def", "spa", "spd", "spe") if key in bases
     }
     if len(base_map) < 6:
-        base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
+        pokedex_bases = _pokedex_bases(species)
+        if pokedex_bases is not None:
+            base_map = pokedex_bases
+        else:
+            base_map = {"hp": 80, "atk": 80, "def": 80, "spa": 80, "spd": 80, "spe": 80}
     set_level, evs, ivs = role_spreads(snapshot, species, role, tuple(moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(moves))
-    # Random-battle levels are public. Mega formes often sit below the base set.
-    if level:
-        set_level = level
-    computed = compute_stats(base_map, level=set_level, evs=evs, ivs=ivs)
+    # Gen 6 randbats writes the mega forme's level onto a stone holder before
+    # it evolves. Lopunny is L75, not the L87 listed on the pre-mega set.
+    level = battle_level or set_level
+    computed = compute_stats(base_map, level=level, evs=evs, ivs=ivs)
     return _Nums(
-        level=set_level,
+        level=level,
         hp=computed.hp,
         atk=computed.atk,
         defn=computed.defn,
@@ -1393,6 +1397,27 @@ def _pokedex_types(species: str) -> tuple[str, str]:
     return (names[0], names[1])
 
 
+def _legal_items(snapshot: RandbatsSnapshot, species: str, role: str | None) -> set[str]:
+    """Items the pinned set allows for this species, optionally one role."""
+    found: set[str] = set()
+    for species_set in snapshot.sets:
+        if normalize_name(species_set.species) != species:
+            continue
+        for name in species_set.items:
+            ident = normalize_name(name)
+            if ident:
+                found.add(ident)
+        for role_set in species_set.roles:
+            if role is not None and role_set.role != role:
+                continue
+            for name in role_set.items:
+                ident = normalize_name(name)
+                if ident:
+                    found.add(ident)
+        break
+    return found
+
+
 def _item(
     pokemon: object | None,
     implied: str,
@@ -1400,15 +1425,18 @@ def _item(
     species: str,
     role: str | None,
 ) -> str:
-    # None is a removed item (Knock Off). unknown_item is still hidden.
+    # None is Knock Off before the next request. Live Showdown then writes
+    # ``item: ""`` on our request, and a consumed Herb, Sash, Gem, or Berry
+    # is the same empty string. unknown_item is still hidden.
     if pokemon is not None:
         revealed = getattr(pokemon, "item", None)
-        if revealed is None:
+        if revealed is None or revealed == "":
             return "none"
-        if revealed not in ("", "unknown_item"):
+        if revealed != "unknown_item":
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
-    if implied:
-        return normalize_name(implied) or "none"
+    implied_id = normalize_name(implied) if implied else ""
+    if implied_id and implied_id in _legal_items(snapshot, species, role):
+        return implied_id
     for species_set in snapshot.sets:
         if normalize_name(species_set.species) != species:
             continue

@@ -44,6 +44,27 @@ class BattleMemory:
     mark: HpMark | None = None
     opp_species: str = ""
     implied_item: str = ""
+    implied_by_species: dict[str, str] = field(default_factory=dict)
+
+
+def remember_implied_item(memory: BattleMemory, species: str, item: str) -> None:
+    """Store an item hint for one opponent species and the current active."""
+    memory.implied_item = item
+    ident = normalize_name(species)
+    if ident and item:
+        memory.implied_by_species[ident] = item
+
+
+def switch_implied_item(memory: BattleMemory, species: str) -> None:
+    """Load the item hint for the opponent who is active now.
+
+    A hint from the previous active, such as Porygon2 Eviolite or a Choice
+    Scarf speed read, must not follow the next Pokemon onto the field.
+    """
+    ident = normalize_name(species)
+    if not ident or ident == memory.opp_species:
+        return
+    memory.implied_item = memory.implied_by_species.get(ident, "")
 
 
 def observed_fraction(before: HpMark, after_hp: int) -> float | None:
