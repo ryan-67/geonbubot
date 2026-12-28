@@ -1133,6 +1133,145 @@ def test_unrevealed_pad_can_hold_the_team_mega_stone() -> None:
     assert found
 
 
+def _live_battle(ours: object, theirs: object) -> SimpleNamespace:
+    return SimpleNamespace(
+        active_pokemon=ours,
+        opponent_active_pokemon=theirs,
+        team={"a": ours},
+        opponent_team={"c": theirs},
+        side_conditions={},
+        opponent_side_conditions={},
+        weather=None,
+        fields={},
+        turn=5,
+        player_role="p1",
+        replay_log="",
+        force_switch=False,
+        trapped=False,
+        battle_tag="live-forme",
+    )
+
+
+def _ours_blissey() -> object:
+    from poke_env.battle.pokemon import Pokemon
+
+    mon = Pokemon(6, species="blissey")
+    mon._current_hp = 300
+    mon._max_hp = 300
+    mon.stats = {"hp": 300, "atk": 50, "def": 50, "spa": 80, "spd": 140, "spe": 60}
+    mon.item = "leftovers"
+    return mon
+
+
+def test_opponent_mega_keeps_the_mega_forme_in_engine_state() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    assert gengar.species == "gengar"
+    state = _state(poke_engine, _live_battle(_ours_blissey(), gengar), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "gengarmega"
+    assert mapped.mega_evolved is True
+    assert mapped.ability == "shadowtag"
+    from geonbubot.engine.native import _weight_kg
+
+    assert mapped.weight_kg == pytest.approx(_weight_kg("gengarmega"))
+
+    charizard = Pokemon(6, species="charizard")
+    charizard.item = "unknown_item"
+    charizard.mega_evolve("Charizardite X")
+    assert charizard.species == "charizard"
+    state = _state(poke_engine, _live_battle(_ours_blissey(), charizard), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "charizardmegax"
+    assert mapped.mega_evolved is True
+    assert mapped.types[0] == "fire"
+    assert mapped.types[1] == "dragon"
+    assert mapped.base_types[0] == "fire"
+    assert mapped.base_types[1] == "dragon"
+    assert mapped.ability == "toughclaws"
+
+
+def test_opponent_battle_formes_use_the_live_forme_id() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    cases = (
+        ("aegislash", "Aegislash-Blade", "aegislashblade"),
+        ("darmanitan", "Darmanitan-Zen", "darmanitanzen"),
+        ("meloetta", "Meloetta-Pirouette", "meloettapirouette"),
+        ("cherrim", "Cherrim-Sunshine", "cherrimsunshine"),
+    )
+    for species, forme, engine_id in cases:
+        mon = Pokemon(6, species=species)
+        mon.item = "unknown_item"
+        mon.forme_change(forme)
+        assert mon.species == species
+        battle = _live_battle(_ours_blissey(), mon)
+        battle.replay_log = f"|detailschange|p2a: {species}|{forme}"
+        state = _state(poke_engine, battle, load_sets(), "", None)
+        mapped = state.side_two.pokemon[0]
+        assert mapped.id == engine_id, (species, mapped.id)
+
+
+def test_transformed_ditto_copies_stats_moves_types_ability_and_boosts() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    ours = Pokemon(6, species="charizard")
+    ours._current_hp = 250
+    ours._max_hp = 250
+    ours.stats = {"hp": 250, "atk": 180, "def": 160, "spa": 220, "spd": 170, "spe": 200}
+    ours.item = "charizarditex"
+    ours.ability = "blaze"
+    ours._add_move("flamethrower")
+    ours._add_move("airslash")
+    ours._add_move("dragonpulse")
+    ours._add_move("roost")
+    ours.boosts["spa"] = 2
+    ditto = Pokemon(6, species="ditto")
+    ditto.item = "unknown_item"
+    ditto._add_move("transform")
+    ditto.transform(ours)
+    ditto._current_hp = 80
+    ditto._max_hp = 100
+    assert ditto.species == "ditto"
+    assert ditto.transformed is True
+    state = _state(poke_engine, _live_battle(ours, ditto), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    moves = [move.id for move in mapped.moves if move.id != "none"]
+    assert mapped.id != "ditto"
+    assert mapped.types[0] == "fire"
+    assert mapped.types[1] == "flying"
+    assert mapped.ability == "blaze"
+    assert mapped.attack == 180
+    assert mapped.special_attack == 220
+    assert mapped.speed == 200
+    assert mapped.maxhp != 250
+    assert "flamethrower" in moves
+    assert "transform" not in moves
+    assert state.side_two.special_attack_boost == 2
+
+
+def test_identical_worlds_are_deduped_and_keep_visit_averages() -> None:
+    from geonbubot.engine.native import _dedupe_worlds
+
+    blobs = ["same", "same", "other", "same"]
+    weights = [0.25, 0.25, 0.25, 0.25]
+    unique, pooled, durations = _dedupe_worlds(blobs, weights, world_ms=400, cap_ms=3500)
+    assert unique == ["same", "other"]
+    assert pooled == [0.75, 0.25]
+    assert durations == [1200, 400]
+    capped_unique, _weights, capped = _dedupe_worlds(
+        ["only"] * 12, [1 / 12] * 12, world_ms=400, cap_ms=3500
+    )
+    assert capped_unique == ["only"]
+    assert capped == [3500]
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 

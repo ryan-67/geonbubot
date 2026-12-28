@@ -119,6 +119,30 @@ def last_move_by(log: str, side: str) -> str:
     return found
 
 
+def last_move_this_turn(log: str, side: str) -> str:
+    """Move the current slot used on the last completed turn.
+
+    ``last_move_by`` keeps a previous attack after a switch or a turn with
+    no move. Damage inference needs the Pokémon that actually attacked.
+    """
+    completed = ""
+    current = ""
+    for line in log.splitlines():
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] == "turn":
+            completed = current
+            current = ""
+            continue
+        if len(parts) > 2 and parts[1] in {"switch", "drag"} and parts[2].startswith(side):
+            current = ""
+            continue
+        if len(parts) > 3 and parts[1] == "move" and parts[2].startswith(side):
+            if any(part.startswith("[from]") for part in parts[4:]):
+                continue
+            current = normalize_name(parts[3])
+    return current or completed
+
+
 def mover_order(log: str) -> tuple[str, ...]:
     """Who moved, in order, during the last turn of ``log``."""
     order: list[str] = []

@@ -21,7 +21,7 @@ from geonbubot.agent.baselines import select_max_damage_move
 from geonbubot.belief.observe import (
     BattleMemory,
     HpMark,
-    last_move_by,
+    last_move_this_turn,
     mover_order,
     narrow_items,
     observed_fraction,
@@ -34,7 +34,7 @@ from geonbubot.belief.posterior import Evidence, normalize_name, update_posterio
 from geonbubot.data.records import scrub_protocol, scrub_request, write_record
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.bridge import engine_available
-from geonbubot.engine.native import WorldPool, mcts_pick
+from geonbubot.engine.native import WorldPool, live_species, mcts_pick
 from geonbubot.engine.tactics import tactic_choice
 from geonbubot.models.features import (
     ActionOption,
@@ -329,6 +329,9 @@ def _forme_key(ident: str) -> str:
         return ident[: -len("megay")]
     if ident.endswith("mega") and ident != "yanmega":
         return ident[: -len("mega")]
+    for suffix in ("blade", "zen", "pirouette", "sunshine"):
+        if ident.endswith(suffix) and ident != suffix:
+            return ident[: -len(suffix)]
     return ident
 
 
@@ -355,8 +358,8 @@ def _observe(battle: AbstractBattle, memory: BattleMemory, snapshot: RandbatsSna
     """Update the book and the item belief from what this request reveals."""
     ours = getattr(battle, "active_pokemon", None)
     theirs = getattr(battle, "opponent_active_pokemon", None)
-    our_species = normalize_name(getattr(ours, "species", "") or "")
-    opp_species = normalize_name(getattr(theirs, "species", "") or "")
+    our_species = live_species(ours, battle) if ours is not None else ""
+    opp_species = live_species(theirs, battle) if theirs is not None else ""
     switch_implied_item(memory, opp_species)
     turn = int(getattr(battle, "turn", 1) or 1)
     weather_name, weather_turns = _weather_clock(battle)
@@ -398,7 +401,7 @@ def _note_damage(
         return
     our_side = str(getattr(battle, "player_role", "") or "")
     opp_side = "p2" if our_side == "p1" else "p1" if our_side == "p2" else ""
-    move = last_move_by(_replay_log(battle), opp_side) if opp_side else ""
+    move = last_move_this_turn(_replay_log(battle), opp_side) if opp_side else ""
     if not move:
         return
     theirs = getattr(battle, "opponent_active_pokemon", None)
@@ -434,7 +437,7 @@ def _note_speed(
         our_paralyzed=_status(ours) in {"par", "paralyze"},
     ):
         remember_implied_item(
-            memory, normalize_name(getattr(theirs, "species", "") or ""), "choicescarf"
+            memory, live_species(theirs, battle) if theirs is not None else "", "choicescarf"
         )
 
 
@@ -784,8 +787,8 @@ def _public_state(
     theirs = getattr(battle, "opponent_active_pokemon", None)
     belief_top, roles_alive = _belief(theirs, snapshot, memory.implied_item if memory else "")
     book = memory.book if memory is not None else None
-    our_species = normalize_name(getattr(ours, "species", "") or "")
-    opp_species = normalize_name(getattr(theirs, "species", "") or "")
+    our_species = live_species(ours, battle) if ours is not None else ""
+    opp_species = live_species(theirs, battle) if theirs is not None else ""
     return PublicState(
         our_hp=_hp(ours),
         opp_hp=_hp(theirs),
@@ -818,9 +821,12 @@ def _public_state(
 def _likely_item(pokemon: object, snapshot: RandbatsSnapshot, implied: str = "") -> str:
     """Revealed item, a narrowed item, or the heaviest item on the top role."""
     revealed = getattr(pokemon, "item", None)
-    if revealed not in (None, "", "unknown_item"):
+    # None and "" are Knock Off or a consumed item. unknown_item is still hidden.
+    if revealed is None or revealed == "":
+        return ""
+    if revealed != "unknown_item":
         return normalize_name(str(getattr(revealed, "name", revealed)))
-    species = str(getattr(pokemon, "species", "") or "")
+    species = live_species(pokemon) if pokemon is not None else ""
     if implied and implied in _candidate_items(species, snapshot, ""):
         return implied
     if not species:
