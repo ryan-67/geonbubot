@@ -81,6 +81,13 @@ def test_one_revealed_opponent_is_a_full_team() -> None:
     ids = [mon.id for mon in alive]
     assert "golem" in ids
     assert len(set(ids)) == 6
+    assert all("mega" not in mon_id for mon_id in ids)
+    stones = [
+        mon
+        for mon in alive
+        if str(mon.item) != "eviolite" and str(mon.item).endswith(("ite", "itex", "itey"))
+    ]
+    assert len(stones) <= 1
     golem = next(mon for mon in alive if mon.id == "golem")
     assert golem.item not in ("", "none", "unknownitem")
 
@@ -837,6 +844,21 @@ def test_fainted_mega_still_blocks_a_second_mega() -> None:
     assert fainted[0].mega_evolved is True
     result = poke_engine.mcts(state, 40, 0, 1)
     assert all(not row.move_choice.endswith("-mega") for row in result.s1)
+
+
+def test_padded_opponent_team_is_not_a_mega_stack() -> None:
+    import poke_engine
+
+    battle = _battle()
+    battle.active_pokemon = battle.team["b"]
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    alive = [mon for mon in state.side_two.pokemon if mon.hp > 0]
+    assert len(alive) == 6
+    assert all("mega" not in mon.id for mon in alive)
+    bases = [
+        mon.id.removesuffix("mega").removesuffix("megax").removesuffix("megay") for mon in alive
+    ]
+    assert len(set(bases)) == 6
 
 
 def test_hidden_power_engine_id_maps_back_to_showdown() -> None:

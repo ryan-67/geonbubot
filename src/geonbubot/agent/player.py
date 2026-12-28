@@ -307,9 +307,21 @@ def _order_for_pick(
             can_mega = bool(getattr(battle, "can_mega_evolve", False))
             return player.create_order(move, mega=mega and can_mega)
     for pokemon in battle.available_switches:
-        if normalize_name(getattr(pokemon, "species", "")) == name:
+        if _switch_matches(pokemon, name):
             return player.create_order(pokemon)
     return None
+
+
+def _switch_matches(pokemon: object, name: str) -> bool:
+    """Match a poke-engine switch id to a Showdown bench Pokémon."""
+    species = normalize_name(getattr(pokemon, "species", "") or "")
+    base = normalize_name(getattr(pokemon, "base_species", "") or species)
+    wanted = normalize_name(name)
+    return _forme_key(wanted) in {_forme_key(species), _forme_key(base)}
+
+
+def _forme_key(ident: str) -> str:
+    return ident.replace("megax", "").replace("megay", "").replace("mega", "")
 
 
 def _showdown_move_id(name: str) -> str:

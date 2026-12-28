@@ -1080,6 +1080,26 @@ def _weighted_pick(rng: random.Random, pool: list[tuple[str, int]]) -> str:
     return pool[-1][0]
 
 
+def _pad_candidate(species: str, revealed: set[str]) -> bool:
+    """Unrevealed fill uses pre-mega species. Mega formes are not bench mons."""
+    if not species or "mega" in species or species in revealed:
+        return False
+    taken = {_base_species(name) for name in revealed}
+    return _base_species(species) not in taken
+
+
+def _team_has_mega(members: list[object], revealed: set[str]) -> bool:
+    if any("mega" in name for name in revealed):
+        return True
+    for mon in members:
+        if bool(getattr(mon, "mega_evolved", False)):
+            return True
+        item = normalize_name(str(getattr(mon, "item", "") or ""))
+        if item != "eviolite" and item.endswith(("ite", "itex", "itey")):
+            return True
+    return False
+
+
 def _base_species(species: str) -> str:
     entry = _pokedex().get(species)
     if isinstance(entry, Mapping):
@@ -1180,16 +1200,23 @@ def _pad_unrevealed(
     pool = [
         normalize_name(species_set.species)
         for species_set in snapshot.sets
-        if normalize_name(species_set.species) not in revealed
+        if _pad_candidate(normalize_name(species_set.species), revealed)
     ]
     rng.shuffle(pool)
+    mega_used = _team_has_mega(members, revealed)
     for species in pool:
         if need <= 0:
             return
         built = _from_species(poke_engine, snapshot, species)
         if built is None:
             continue
+        stone = "mega" in normalize_name(str(getattr(built, "item", "") or ""))
+        if stone and mega_used:
+            continue
         members.append(built)
+        revealed.add(species)
+        if stone:
+            mega_used = True
         need -= 1
 
 
