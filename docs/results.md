@@ -881,3 +881,26 @@ still includes values under 0.55. The ablation screens were not run.
 A 100-game confirmation was not run. The 200-game local gates were
 not replayed. No public ladder game was played. Mean turns are the
 client battle turn at the end of each game.
+
+## Per-Pokemon forme screen, 2026-12-29
+
+Date: 2026-12-29. The build is `6be96f0`. Forme tracking is keyed on
+each Pokemon, Mega formes stay for the battle, and other formes clear
+when that Pokemon switches. Pokedex and replay-log lookups are cached.
+On one fixed position, mean visits over 6 searches were 54,520,167
+before the cache and 58,165,667 after it. Learning was off. Live
+search stayed 12 worlds at 400 ms. Foul Play was an external process
+at commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+Foul Play was not vendored. There were no ties. The interval is the
+same 95% Wilson interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `6be96f0` | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 101.0 | 29.3 | 2007766 |
+
+The 30-game sanity screen finished 11-19. That is below the 29-21
+A/B row for `56b1230`, and the intervals overlap. This screen does
+not confirm the earlier A/B point estimate. A 100-game confirmation
+was not run. No public ladder game was played. Mean turns are
+protocol `|turn|` counts from the saved records.
