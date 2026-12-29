@@ -54,6 +54,48 @@ def test_scarf_when_the_slower_side_moved_first() -> None:
     )
 
 
+def test_current_turn_move_ignores_an_older_attack_after_a_switch() -> None:
+    from geonbubot.belief.observe import last_move_this_turn
+
+    log = "\n".join(
+        [
+            "|turn|4",
+            "|move|p2a: Gengar|Shadow Ball|p1a: Snorlax",
+            "|turn|5",
+            "|switch|p2a: Blissey|Blissey, L80, F|100/100",
+            "|move|p1a: Snorlax|Body Slam|p2a: Blissey",
+            "|turn|6",
+        ]
+    )
+    assert last_move_by(log, "p2") == "shadowball"
+    assert last_move_this_turn(log, "p2") == ""
+    stayed = "\n".join(
+        [
+            "|turn|4",
+            "|move|p2a: Gengar|Shadow Ball|p1a: Snorlax",
+            "|turn|5",
+            "|move|p2a: Gengar|Thunderbolt|p1a: Snorlax",
+            "|turn|6",
+        ]
+    )
+    assert last_move_this_turn(stayed, "p2") == "thunderbolt"
+
+
+def test_empty_item_is_not_replaced_by_the_set_item() -> None:
+    from types import SimpleNamespace
+
+    from geonbubot.agent.player import _likely_item
+    from geonbubot.data.sets import load_sets
+
+    snapshot = load_sets()
+    knocked = SimpleNamespace(species="golem", item="", moves={})
+    unknown = SimpleNamespace(species="golem", item="unknown_item", moves={})
+    held = SimpleNamespace(species="golem", item="custapberry", moves={})
+    assert _likely_item(knocked, snapshot) == ""
+    assert _likely_item(held, snapshot) == "custapberry"
+    assert _likely_item(unknown, snapshot) != ""
+
+
 def test_log_helpers_read_the_last_turn() -> None:
     log = "\n".join(
         [

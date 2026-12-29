@@ -1133,6 +1133,303 @@ def test_unrevealed_pad_can_hold_the_team_mega_stone() -> None:
     assert found
 
 
+def _live_battle(ours: object, theirs: object) -> SimpleNamespace:
+    return SimpleNamespace(
+        active_pokemon=ours,
+        opponent_active_pokemon=theirs,
+        team={"a": ours},
+        opponent_team={"c": theirs},
+        side_conditions={},
+        opponent_side_conditions={},
+        weather=None,
+        fields={},
+        turn=5,
+        player_role="p1",
+        replay_log="",
+        force_switch=False,
+        trapped=False,
+        battle_tag="live-forme",
+    )
+
+
+def _ours_blissey() -> object:
+    from poke_env.battle.pokemon import Pokemon
+
+    mon = Pokemon(6, species="blissey")
+    mon._current_hp = 300
+    mon._max_hp = 300
+    mon.stats = {"hp": 300, "atk": 50, "def": 50, "spa": 80, "spd": 140, "spe": 60}
+    mon.item = "leftovers"
+    return mon
+
+
+def test_opponent_mega_keeps_the_mega_forme_in_engine_state() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    assert gengar.species == "gengar"
+    state = _state(poke_engine, _live_battle(_ours_blissey(), gengar), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "gengarmega"
+    assert mapped.mega_evolved is True
+    assert mapped.ability == "shadowtag"
+    from geonbubot.engine.native import _weight_kg
+
+    assert mapped.weight_kg == pytest.approx(_weight_kg("gengarmega"))
+
+    charizard = Pokemon(6, species="charizard")
+    charizard.item = "unknown_item"
+    charizard.mega_evolve("Charizardite X")
+    assert charizard.species == "charizard"
+    state = _state(poke_engine, _live_battle(_ours_blissey(), charizard), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id == "charizardmegax"
+    assert mapped.mega_evolved is True
+    assert mapped.types[0] == "fire"
+    assert mapped.types[1] == "dragon"
+    assert mapped.base_types[0] == "fire"
+    assert mapped.base_types[1] == "dragon"
+    assert mapped.ability == "toughclaws"
+
+
+def test_bench_pokemon_does_not_inherit_the_active_mega_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    golem = Pokemon(6, species="golem")
+    golem.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), gengar)
+    battle.opponent_team = {"c": gengar, "d": golem}
+    battle.replay_log = "|-mega|p2a: Gengar|Gengarite\n|detailschange|p2a: Gengar|Gengar-Mega"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    ids = [mon.id for mon in state.side_two.pokemon if mon.hp > 0]
+    assert "gengarmega" in ids
+    assert "golem" in ids
+    assert ids.count("gengarmega") == 1
+
+
+def test_later_active_does_not_keep_a_previous_mega_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    golem = Pokemon(6, species="golem")
+    golem.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), golem)
+    battle.replay_log = "\n".join(
+        [
+            "|-mega|p2a: Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega",
+            "|switch|p2a: Golem|Golem, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "golem"
+    assert state.side_two.pokemon[0].mega_evolved is False
+
+
+def test_aegislash_returns_in_shield_forme_after_a_side_mega() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
+def test_returning_mega_keeps_its_mega_forme_after_a_later_blade_change() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    from geonbubot.engine.native import _forme_from_log
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    battle = _live_battle(_ours_blissey(), gengar)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Gengar|Gengar-Mega, L80",
+        ]
+    )
+    assert _forme_from_log(gengar, battle) == "gengarmega"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "gengarmega"
+    assert state.side_two.pokemon[0].mega_evolved is True
+
+
+def test_blade_forme_clears_when_aegislash_switches_out_after_a_mega() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
+def test_zen_forme_clears_when_darmanitan_switches_out_and_back() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    darmanitan = Pokemon(6, species="darmanitan")
+    darmanitan.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), darmanitan)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Darmanitan|Darmanitan, L80",
+            "|-formechange|p2a: Darmanitan|Darmanitan-Zen, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Darmanitan|Darmanitan, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "darmanitan"
+
+
+def test_forme_switch_without_a_mega_returns_the_base_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
+def test_opponent_battle_formes_use_the_live_forme_id() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    cases = (
+        ("aegislash", "Aegislash-Blade", "aegislashblade"),
+        ("darmanitan", "Darmanitan-Zen", "darmanitanzen"),
+        ("meloetta", "Meloetta-Pirouette", "meloettapirouette"),
+        ("cherrim", "Cherrim-Sunshine", "cherrimsunshine"),
+    )
+    for species, forme, engine_id in cases:
+        mon = Pokemon(6, species=species)
+        mon.item = "unknown_item"
+        mon.forme_change(forme)
+        assert mon.species == species
+        battle = _live_battle(_ours_blissey(), mon)
+        battle.replay_log = f"|detailschange|p2a: {species}|{forme}"
+        state = _state(poke_engine, battle, load_sets(), "", None)
+        mapped = state.side_two.pokemon[0]
+        assert mapped.id == engine_id, (species, mapped.id)
+
+
+def test_transformed_ditto_copies_stats_moves_types_ability_and_boosts() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    ours = Pokemon(6, species="charizard")
+    ours._current_hp = 250
+    ours._max_hp = 250
+    ours.stats = {"hp": 250, "atk": 180, "def": 160, "spa": 220, "spd": 170, "spe": 200}
+    ours.item = "charizarditex"
+    ours.ability = "blaze"
+    ours._add_move("flamethrower")
+    ours._add_move("airslash")
+    ours._add_move("dragonpulse")
+    ours._add_move("roost")
+    ours.boosts["spa"] = 2
+    ditto = Pokemon(6, species="ditto")
+    ditto._add_move("transform")
+    ditto.transform(ours)
+    ditto._current_hp = 80
+    ditto._max_hp = 100
+    assert ditto.species == "ditto"
+    assert ditto.item == "unknown_item"
+    assert ditto.transformed is True
+    state = _state(poke_engine, _live_battle(ours, ditto), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    moves = [move.id for move in mapped.moves if move.id != "none"]
+    assert mapped.id != "ditto"
+    assert mapped.types[0] == "fire"
+    assert mapped.types[1] == "flying"
+    assert mapped.ability == "blaze"
+    assert mapped.attack == 180
+    assert mapped.special_attack == 220
+    assert mapped.speed == 200
+    assert mapped.maxhp != 250
+    assert "flamethrower" in moves
+    assert "transform" not in moves
+    assert state.side_two.special_attack_boost == 2
+    assert mapped.item == "choicescarf"
+    assert mapped.item not in {"leftovers", "charizarditex"}
+
+
+def test_transformed_ditto_keeps_its_own_item_when_copying_mega_charizard() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    ours = Pokemon(6, species="charizard")
+    ours._current_hp = 250
+    ours._max_hp = 250
+    ours.stats = {"hp": 250, "atk": 220, "def": 200, "spa": 250, "spd": 180, "spe": 210}
+    ours.item = "charizarditex"
+    ours.ability = "toughclaws"
+    ours.mega_evolve("Charizardite X")
+    ours._add_move("flareblitz")
+    ours._add_move("dragonclaw")
+    ditto = Pokemon(6, species="ditto")
+    ditto._add_move("transform")
+    ditto.transform(ours)
+    ditto._current_hp = 80
+    ditto._max_hp = 100
+    assert ditto.item == "unknown_item"
+    state = _state(poke_engine, _live_battle(ours, ditto), load_sets(), "", None)
+    mapped = state.side_two.pokemon[0]
+    assert mapped.id != "ditto"
+    assert mapped.item == "choicescarf"
+    assert mapped.item != "charizarditex"
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 

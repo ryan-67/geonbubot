@@ -521,7 +521,14 @@ def _role_weights(
     """The heaviest roles for the active opponent, renormalized."""
     active = getattr(battle, "opponent_active_pokemon", None)
     mega_open = _mega_open(getattr(battle, "opponent_team", {}), active)
-    species = belief_set_key(snapshot, active, mega_open=mega_open) if active is not None else ""
+    if active is None:
+        species = ""
+    else:
+        live = live_species(active, battle)
+        if _is_mega_species(live) or bool(getattr(active, "transformed", False)):
+            species = set_species(snapshot, live)
+        else:
+            species = belief_set_key(snapshot, active, mega_open=mega_open)
     if not species:
         return [(None, 1.0)]
     revealed = tuple(normalize_name(getattr(move, "id", "")) for move in _move_values(active))
@@ -635,7 +642,9 @@ def _party(
     revealed: set[str] = set()
     mega_open = _mega_open(team, active)
     if active is not None:
-        revealed.add(set_species(snapshot, getattr(active, "species", "")))
+        live = live_species(active, battle)
+        revealed.add(set_species(snapshot, live))
+        revealed.add(_base_species(live))
         members.append(
             _pokemon(
                 poke_engine,
@@ -649,14 +658,20 @@ def _party(
                 status_clocks=status_clocks,
                 rest_sleep=_mon_rest_sleep(active, parsed, pad=pad),
                 mega_open=mega_open,
+                battle=battle,
             )
         )
     if isinstance(team, dict):
         for pokemon in team.values():
-            revealed.add(set_species(snapshot, getattr(pokemon, "species", "")))
+            live = live_species(pokemon, battle)
+            revealed.add(set_species(snapshot, live))
+            revealed.add(_base_species(live))
             if pokemon is active:
                 continue
-            set_key = belief_set_key(snapshot, pokemon, mega_open=mega_open)
+            if _is_mega_species(live) or bool(getattr(pokemon, "transformed", False)):
+                set_key = set_species(snapshot, live)
+            else:
+                set_key = belief_set_key(snapshot, pokemon, mega_open=mega_open)
             members.append(
                 _pokemon(
                     poke_engine,
@@ -670,6 +685,7 @@ def _party(
                     status_clocks=status_clocks,
                     rest_sleep=_bench_rest_sleep(pokemon, parsed, pad=pad),
                     mega_open=mega_open,
+                    battle=battle,
                 )
             )
     if pad:
@@ -697,11 +713,23 @@ def _pokemon(
     status_clocks: bool = True,
     rest_sleep: bool = False,
     mega_open: bool = True,
+    battle: object | None = None,
 ) -> object:
-    species = set_species(snapshot, getattr(pokemon, "species", "") or "pikachu")
-    set_key = belief_set_key(snapshot, pokemon, implied_item=implied_item, mega_open=mega_open)
-    moves = _moves(pokemon, snapshot, set_key, role, fill=fill, legal=legal)
-    numbers = _numbers(pokemon, snapshot, set_key, role, [move for move, _pp in moves])
+    live = live_species(pokemon, battle)
+    species = set_species(snapshot, live)
+    transformed = bool(getattr(pokemon, "transformed", False))
+    if transformed or _is_mega_species(live):
+        set_key = species
+    else:
+        set_key = belief_set_key(snapshot, pokemon, implied_item=implied_item, mega_open=mega_open)
+    moves = _moves(pokemon, snapshot, set_key, role, fill=fill and not transformed, legal=legal)
+    if transformed and not moves:
+        moves = _copied_moves(pokemon, battle, snapshot, live)
+    move_ids = [move for move, _pp in moves]
+    if transformed:
+        numbers = _transformed_numbers(pokemon, battle, snapshot, live, set_key, role, move_ids)
+    else:
+        numbers = _numbers(pokemon, snapshot, set_key, role, move_ids, live=live)
     rest_turns = _rest_turns(pokemon, rest_sleep=rest_sleep) if status_clocks else 0
     fraction = float(getattr(pokemon, "current_hp_fraction", 1.0) or 0.0)
     if getattr(pokemon, "fainted", False):
@@ -714,14 +742,20 @@ def _pokemon(
     if hp == 0 and not (allow_fainted and getattr(pokemon, "fainted", False)):
         hp = max(1, numbers.hp)
     return poke_engine.Pokemon(  # type: ignore[attr-defined]
-        id=species,
+        id=live,
         level=numbers.level,
         types=_types(pokemon),
-        base_types=_base_types(pokemon, species),
+        base_types=_base_types(pokemon, live),
         hp=hp,
         maxhp=max(1, numbers.hp),
-        ability=_ability(pokemon, snapshot, set_key, role),
-        item=_item(pokemon, implied_item, snapshot, set_key, role),
+        ability=_ability(pokemon, snapshot, live if transformed else set_key, role),
+        item=_item(
+            pokemon,
+            implied_item,
+            snapshot,
+            _item_species(pokemon, snapshot, set_key, transformed=transformed),
+            role,
+        ),
         nature="serious",
         attack=numbers.atk,
         defense=numbers.defn,
@@ -731,8 +765,8 @@ def _pokemon(
         status=_status(pokemon),
         sleep_turns=(0 if rest_turns > 0 else (_sleep_turns(pokemon) if status_clocks else 0)),
         rest_turns=rest_turns,
-        mega_evolved=_is_mega_species(species),
-        weight_kg=_weight_kg(species),
+        mega_evolved=_is_mega_species(live),
+        weight_kg=_weight_kg(live),
         moves=[
             poke_engine.Move(id=move, pp=pp)  # type: ignore[attr-defined]
             for move, pp in moves
@@ -746,6 +780,7 @@ def _numbers(
     species: str,
     role: str | None,
     moves: list[str],
+    live: str | None = None,
 ) -> _Nums:
     stats = getattr(pokemon, "stats", None) or {}
     battle_level = _positive(getattr(pokemon, "level", 0), 0)
@@ -764,7 +799,7 @@ def _numbers(
         key: int(bases[key]) for key in ("hp", "atk", "def", "spa", "spd", "spe") if key in bases
     }
     if len(base_map) < 6:
-        pokedex_bases = _pokedex_bases(species)
+        pokedex_bases = _pokedex_bases(live or species)
         if pokedex_bases is not None:
             base_map = pokedex_bases
         else:
@@ -1461,7 +1496,7 @@ def _item(
         revealed = getattr(pokemon, "item", None)
         if revealed is None or revealed == "":
             return "none"
-        if revealed != "unknown_item":
+        if revealed not in {"unknown_item", "unknownitem"}:
             return normalize_name(str(getattr(revealed, "name", revealed))) or "none"
     implied_id = normalize_name(implied) if implied else ""
     if implied_id and implied_id in _legal_items(snapshot, species, role):
@@ -1637,7 +1672,7 @@ def _mega_open(team: object, active: object) -> bool:
 
 def _revealed_item_name(pokemon: object) -> str:
     revealed = getattr(pokemon, "item", None)
-    if revealed in (None, "", "unknown_item"):
+    if revealed in (None, "", "unknown_item", "unknownitem"):
         return ""
     return normalize_name(str(getattr(revealed, "name", revealed)))
 
@@ -1708,6 +1743,410 @@ def _pick_mega_key(snapshot: RandbatsSnapshot, keys: list[str], moves: set[str])
         reverse=True,
     )
     return ranked[0]
+
+
+_BASE_KEYS = ("hp", "atk", "def", "spa", "spd", "spe")
+
+
+def _item_species(
+    pokemon: object, snapshot: RandbatsSnapshot, copied: str, *, transformed: bool
+) -> str:
+    """Held-item lookup stays on Ditto. Transform does not copy the item."""
+    if transformed:
+        return set_species(snapshot, getattr(pokemon, "species", "") or "ditto")
+    return copied
+
+
+def live_species(pokemon: object, battle: object | None = None) -> str:
+    """Current forme id. poke-env keeps ``species`` on the pre-forme name.
+
+    Mega Evolution, Aegislash Blade, Darmanitan Zen, Meloetta Pirouette, and
+    Cherrim Sunshine update the battle without rewriting ``pokemon.species``.
+    Cherrim Sunshine keeps the same stats and typing, so the replay log or
+    sun is the signal. Transform copies another Pokémon onto Ditto.
+    """
+    ident = normalize_name(str(getattr(pokemon, "species", "") or "")) or "pikachu"
+    if bool(getattr(pokemon, "transformed", False)):
+        copied = _species_matching_battle_stats(pokemon)
+        if copied:
+            return copied
+    # The replay log is slot-wide. A bench Pokemon must not inherit the
+    # active slot's Mega or forme change.
+    if _is_active_pokemon(pokemon, battle):
+        logged = _forme_from_log(pokemon, battle)
+        if logged and _base_species(logged) == _base_species(ident):
+            return logged
+        if ident == "cherrim" and _sun_is_up(battle):
+            return "cherrimsunshine"
+    matched = _forme_matching_bases(pokemon, ident)
+    return matched or ident
+
+
+def _sun_is_up(battle: object | None) -> bool:
+    if battle is None:
+        return False
+    weather = getattr(battle, "weather", None)
+    if not isinstance(weather, Mapping) or not weather:
+        return False
+    key = next(iter(weather))
+    name = normalize_name(str(getattr(key, "name", key) or ""))
+    return name in {"sun", "sunnyday", "desolateland"}
+
+
+def _forme_from_log(pokemon: object, battle: object | None) -> str:
+    """Latest mega or forme id for this Pokémon, from the replay log."""
+    if battle is None or pokemon is None:
+        return ""
+    key = _pokemon_log_key(pokemon, battle)
+    if not key:
+        return ""
+    formes = _forme_log(battle)
+    found = formes.get(key, "")
+    return found
+
+
+def _pokemon_log_key(pokemon: object, battle: object) -> str:
+    side = _pokemon_side(pokemon, battle)
+    name = normalize_name(str(getattr(pokemon, "name", "") or ""))
+    if not side or not name:
+        return ""
+    return f"{side}: {name}"
+
+
+def _ident_key(ident: str) -> str:
+    """``p2a: Aegislash`` is stored as ``p2: Aegislash``."""
+    if len(ident) >= 4 and ident[0] == "p" and ident[1] in "12" and ident[2] in "abc":
+        ident = ident[:2] + ident[3:]
+    if ": " in ident:
+        side, name = ident.split(": ", 1)
+        return f"{side}: {normalize_name(name)}"
+    return ident
+
+
+_FORME_LOGS: dict[int, tuple[int, str, dict[str, str], dict[str, bool]]] = {}
+
+
+def _forme_log(battle: object) -> dict[str, str]:
+    """Per-Pokémon forme map. Mega formes stay. Other formes clear on switch."""
+    log = _replay_text(battle)
+    cache_key = id(battle)
+    cached = _FORME_LOGS.get(cache_key)
+    if cached is not None and cached[0] == len(log) and cached[1] == log:
+        return cached[2]
+    formes: dict[str, str] = {}
+    mega: dict[str, bool] = {}
+    active: dict[str, str] = {}
+    for line in log.splitlines():
+        parts = line.split("|")
+        if len(parts) < 3:
+            continue
+        ident = parts[2]
+        key = _ident_key(ident)
+        side = key[:2] if key.startswith(("p1", "p2")) else ""
+        if not side:
+            continue
+        if parts[1] in {"switch", "drag"}:
+            previous = active.get(side, "")
+            if previous and not mega.get(previous, False):
+                formes[previous] = ""
+            if not mega.get(key, False):
+                formes[key] = ""
+            active[side] = key
+            continue
+        if parts[1] == "-mega" and len(parts) > 3:
+            stone = normalize_name(parts[-1])
+            current = formes.get(key, "")
+            base = _base_species(current) if current else ""
+            if not base:
+                # The nickname is the species name in random battles.
+                base = normalize_name(key.split(": ", 1)[-1])
+            guess = base + "mega"
+            if stone.endswith("x"):
+                guess = base + "megax"
+            elif stone.endswith("y"):
+                guess = base + "megay"
+            if guess in _pokedex():
+                formes[key] = guess
+                mega[key] = True
+            continue
+        if parts[1] in {"detailschange", "-formechange"} and len(parts) > 3:
+            changed = normalize_name(parts[3].split(",")[0])
+            if not changed:
+                continue
+            formes[key] = changed
+            mega[key] = _is_mega_species(changed)
+    _FORME_LOGS[cache_key] = (len(log), log, formes, mega)
+    return formes
+
+
+def _is_active_pokemon(pokemon: object, battle: object | None) -> bool:
+    if battle is None or pokemon is None:
+        return False
+    return pokemon is getattr(battle, "active_pokemon", None) or pokemon is getattr(
+        battle, "opponent_active_pokemon", None
+    )
+
+
+def _pokemon_side(pokemon: object, battle: object) -> str:
+    role = str(getattr(battle, "player_role", "") or "")
+    other = "p2" if role == "p1" else "p1" if role == "p2" else ""
+    if pokemon is getattr(battle, "active_pokemon", None):
+        return role
+    if pokemon is getattr(battle, "opponent_active_pokemon", None):
+        return other
+    team = getattr(battle, "team", None)
+    if isinstance(team, dict) and pokemon in team.values():
+        return role
+    opp = getattr(battle, "opponent_team", None)
+    if isinstance(opp, dict) and pokemon in opp.values():
+        return other
+    return ""
+
+
+def _base_map(pokemon: object) -> dict[str, int] | None:
+    raw = getattr(pokemon, "base_stats", None) or {}
+    if not isinstance(raw, Mapping):
+        return None
+    bases: dict[str, int] = {}
+    for key in _BASE_KEYS:
+        value = raw.get(key)
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        bases[key] = value
+    return bases
+
+
+_FORME_MATCH: dict[tuple[object, ...], str] = {}
+_COPY_MATCH: dict[tuple[object, ...], str] = {}
+
+
+def _stats_key(bases: dict[str, int]) -> tuple[int, ...]:
+    return tuple(bases[stat] for stat in _BASE_KEYS)
+
+
+def _forme_matching_bases(pokemon: object, ident: str) -> str:
+    bases = _base_map(pokemon)
+    if bases is None:
+        return ident
+    cache_key = (ident, _stats_key(bases), _types(pokemon))
+    cached = _FORME_MATCH.get(cache_key)
+    if cached is not None:
+        return cached
+    matched = _forme_matching_bases_uncached(pokemon, ident, bases)
+    _FORME_MATCH[cache_key] = matched
+    return matched
+
+
+def _forme_matching_bases_uncached(pokemon: object, ident: str, bases: dict[str, int]) -> str:
+    dex = _pokedex()
+    entry = dex.get(ident)
+    family = ident
+    if isinstance(entry, Mapping):
+        family = normalize_name(str(entry.get("baseSpecies", ident))) or ident
+    matches: list[str] = []
+    for key, raw in dex.items():
+        if not isinstance(raw, Mapping):
+            continue
+        kid = normalize_name(str(key))
+        base = normalize_name(str(raw.get("baseSpecies", kid))) or kid
+        if kid != ident and base not in {ident, family}:
+            continue
+        stats = raw.get("baseStats")
+        if not isinstance(stats, Mapping):
+            continue
+        if all(int(stats.get(stat, -1) or -1) == bases[stat] for stat in _BASE_KEYS):
+            matches.append(kid)
+    if not matches:
+        return ident
+    if ident in matches and len(matches) == 1:
+        return ident
+    typed = [kid for kid in matches if _pokedex_types(kid) == _types(pokemon)]
+    if len(typed) == 1:
+        return typed[0]
+    if len(matches) == 1:
+        return matches[0]
+    if ident in matches:
+        return ident
+    return matches[0]
+
+
+def _species_matching_battle_stats(pokemon: object) -> str:
+    """Best pokedex id for a transformed Ditto's copied stats and types."""
+    bases = _base_map(pokemon)
+    types = _types(pokemon)
+    if bases is None:
+        return ""
+    cache_key = (_stats_key(bases), types)
+    cached = _COPY_MATCH.get(cache_key)
+    if cached is not None:
+        return cached
+    matched = _species_matching_battle_stats_uncached(bases, types)
+    _COPY_MATCH[cache_key] = matched
+    return matched
+
+
+def _species_matching_battle_stats_uncached(bases: dict[str, int], types: tuple[str, str]) -> str:
+    dex = _pokedex()
+    typed: list[str] = []
+    stats_only: list[str] = []
+    for key, raw in dex.items():
+        if not isinstance(raw, Mapping):
+            continue
+        stats = raw.get("baseStats")
+        if not isinstance(stats, Mapping):
+            continue
+        if not all(int(stats.get(stat, -1) or -1) == bases[stat] for stat in _BASE_KEYS):
+            continue
+        kid = normalize_name(str(key))
+        stats_only.append(kid)
+        if _pokedex_types(kid) == types:
+            typed.append(kid)
+    pool = typed or stats_only
+    if not pool:
+        return ""
+    # Prefer the ordinary forme when several ids share the copied stats.
+    pool.sort(key=lambda kid: (len(kid), kid))
+    non_ditto = [kid for kid in pool if kid != "ditto"]
+    return (non_ditto or pool)[0]
+
+
+def _transform_target(pokemon: object, battle: object | None, copied: str) -> object | None:
+    if battle is None or not copied:
+        return None
+    teams = (
+        getattr(battle, "team", None),
+        getattr(battle, "opponent_team", None),
+    )
+    for team in teams:
+        if not isinstance(team, dict):
+            continue
+        for mon in team.values():
+            if mon is pokemon:
+                continue
+            if live_species(mon, battle) == copied or set_species_name(mon) == copied:
+                found: object = mon
+                return found
+    return None
+
+
+def set_species_name(pokemon: object) -> str:
+    return normalize_name(str(getattr(pokemon, "species", "") or ""))
+
+
+def _copied_moves(
+    pokemon: object,
+    battle: object | None,
+    snapshot: RandbatsSnapshot,
+    copied: str,
+) -> list[tuple[str, int]]:
+    target = _transform_target(pokemon, battle, copied)
+    if target is None:
+        return [("tackle", 16)]
+    lookup = set_species(snapshot, copied)
+    found = _moves(target, snapshot, lookup, None, fill=True, legal=None)
+    return [(move, min(pp, 5)) for move, pp in found] or [("tackle", 16)]
+
+
+def _transformed_numbers(
+    pokemon: object,
+    battle: object | None,
+    snapshot: RandbatsSnapshot,
+    copied: str,
+    lookup: str,
+    role: str | None,
+    moves: list[str],
+) -> _Nums:
+    """Copied stats, with Ditto's own HP. Transform does not copy HP."""
+    ditto_hp = _ditto_max_hp(pokemon, snapshot)
+    level = _positive(getattr(pokemon, "level", 0), 0) or ditto_hp.level
+    stats = getattr(pokemon, "stats", None) or {}
+    if isinstance(stats, Mapping) and stats.get("atk") and stats.get("hp"):
+        return _Nums(
+            level=level,
+            hp=int(stats["hp"]),
+            atk=_positive(stats.get("atk"), 1),
+            defn=_positive(stats.get("def"), 1),
+            spa=_positive(stats.get("spa"), 1),
+            spd=_positive(stats.get("spd"), 1),
+            spe=_positive(stats.get("spe"), 1),
+        )
+    target = _transform_target(pokemon, battle, copied)
+    if target is not None:
+        copied_stats = _numbers(
+            target,
+            snapshot,
+            set_species(snapshot, live_species(target, battle)),
+            role,
+            moves,
+            live=live_species(target, battle),
+        )
+        return _Nums(
+            level=level,
+            hp=ditto_hp.hp,
+            atk=copied_stats.atk,
+            defn=copied_stats.defn,
+            spa=copied_stats.spa,
+            spd=copied_stats.spd,
+            spe=copied_stats.spe,
+        )
+    bases = (
+        _base_map(pokemon)
+        or _pokedex_bases(copied)
+        or {
+            "hp": 80,
+            "atk": 80,
+            "def": 80,
+            "spa": 80,
+            "spd": 80,
+            "spe": 80,
+        }
+    )
+    _set_level, evs, ivs = role_spreads(snapshot, lookup, role, tuple(moves))
+    evs, ivs = finalize_attack(evs, ivs, tuple(moves))
+    computed = compute_stats(bases, level=level, evs=evs, ivs=ivs)
+    return _Nums(
+        level=level,
+        hp=ditto_hp.hp,
+        atk=computed.atk,
+        defn=computed.defn,
+        spa=computed.spa,
+        spd=computed.spd,
+        spe=computed.spe,
+    )
+
+
+def _ditto_max_hp(pokemon: object, snapshot: RandbatsSnapshot) -> _Nums:
+    level = _positive(getattr(pokemon, "level", 0), 0)
+    stats = getattr(pokemon, "stats", None) or {}
+    if isinstance(stats, Mapping) and stats.get("hp") and level:
+        return _Nums(
+            level=level,
+            hp=int(stats["hp"]),
+            atk=1,
+            defn=1,
+            spa=1,
+            spd=1,
+            spe=1,
+        )
+    bases = _pokedex_bases("ditto") or {
+        "hp": 48,
+        "atk": 48,
+        "def": 48,
+        "spa": 48,
+        "spd": 48,
+        "spe": 48,
+    }
+    set_level, evs, ivs = role_spreads(snapshot, "ditto", None, ("transform",))
+    computed = compute_stats(bases, level=level or set_level, evs=evs, ivs=ivs)
+    return _Nums(
+        level=level or set_level,
+        hp=computed.hp,
+        atk=computed.atk,
+        defn=computed.defn,
+        spa=computed.spa,
+        spd=computed.spd,
+        spe=computed.spe,
+    )
 
 
 def set_species(snapshot: RandbatsSnapshot, name: object) -> str:
@@ -2260,7 +2699,7 @@ def _side_has_item(battle: object, *, ours_side: bool, item: str) -> bool:
     wanted = normalize_name(item)
     for pokemon in team.values():
         held = getattr(pokemon, "item", None)
-        if held in (None, "", "unknown_item"):
+        if held in (None, "", "unknown_item", "unknownitem"):
             continue
         if normalize_name(str(getattr(held, "name", held))) == wanted:
             return True

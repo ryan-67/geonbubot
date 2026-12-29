@@ -783,3 +783,124 @@ Those two mapping bugs were fixed in `300f04f`.
 The 50-game row is 25-25, short of 28 wins. A 100-game confirmation
 and the 200-game local gates were not run. No public ladder game was
 played.
+
+## Forme, Transform, and damage screens, 2026-12-28
+
+Date: 2026-12-28. Start build is `a97a3b7`. Learning was off. Live
+search stayed 12 worlds at 400 ms except on the two pooled-world
+screens. Games were `gen6randombattle` on a loopback Showdown server.
+Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Both sides used
+poke-engine 0.0.48 built with the gen6 feature. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above. These 30-game rows are screens, not a
+champion remeasure.
+
+poke-env 0.17.0 keeps `pokemon.species` on the pre-mega name after
+`|-mega|`, `|detailschange|`, and `|-formechange|`. Native search now
+sends the live forme id, mega flag, typing, and weight. A transformed
+Ditto copies the target's stats, except HP, plus the copied moves,
+types, ability, and boosts. Damage inference uses the current slot's
+move on the last completed turn. An empty or missing item stays empty
+in the public state.
+
+A logged forme is applied only to the active Pokemon, and only when it
+shares that Pokemon's base species. Without those two checks, a bench
+member or the next switch-in inherited the previous Mega id.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `a97a3b7` control | Foul Play | 30 | 15 | 15 | 0.500 | 0.332-0.668 | 76.5 | 1867274 |
+| `420e254` forme map | Foul Play | 30 | 9 | 21 | 0.300 | 0.167-0.479 | 116.5 | 1728115 |
+| `f9cb338` pooled worlds | Foul Play | 30 | 14 | 16 | 0.467 | 0.302-0.639 | 152.1 | 1756402 |
+| `105a247` 12 x 400 ms | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 127.3 | 1742395 |
+| `5d04463` active forme | Foul Play | 30 | 15 | 15 | 0.500 | 0.332-0.668 | 130.6 | 2152309 |
+| `22938e5` pooled retry | Foul Play | 30 | 10 | 20 | 0.333 | 0.192-0.512 | 124.0 | 1828279 |
+| `3d7b772` Mega stone | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 112.3 | 1956315 |
+
+The `420e254` and `105a247` rows still leaked a logged Mega id onto a
+later active. The pooled-world rows finished 14-16 and 10-20 and were
+reverted. Visit-average aggregation stayed in place. `5d04463` matched
+the same-session `a97a3b7` control at 15-15. `3d7b772` keeps the forme,
+Transform, damage, and empty-item fixes, and reads the Mega Stone from
+the last Showdown field. Its 30-game interval overlaps the control.
+The two mapper screens after the leak fix, `5d04463` and `3d7b772`,
+won 26 of 60 (0.433, 0.316-0.559). That combined interval also overlaps
+the control. No screen cleared 55%. A 100-game confirmation was not
+run. The 200-game local gates were not replayed. No public ladder game
+was played.
+
+The `3d7b772` records averaged 32.4 protocol turns. Mean seconds per
+game are the summed game timers divided by finished games, with two
+challenge loops running at once.
+
+## Rebased Ditto item screen, 2026-12-28
+
+Date: 2026-12-28. The build is `ba5bd8d`, rebased onto `d8fb8b7`.
+A transformed Ditto keeps its own held item. Transform still copies
+stats, moves, types, ability, and boosts. Learning was off. Live
+search stayed 12 worlds at 400 ms. Games were `gen6randombattle` on a
+loopback Showdown server. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties. The interval is the same 95% Wilson
+interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `ba5bd8d` rebased | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 161.7 | 36.3 | 1975772 |
+
+The 30-game row finished 11-19. The interval overlaps the earlier
+15-15 control. This screen did not clear 55%. A 100-game confirmation
+was not run. The 200-game local gates were not replayed. No public
+ladder game was played. Mean turns are protocol `|turn|` counts from
+the saved records.
+
+## Matched Foul Play A/B, 2026-12-28
+
+Date: 2026-12-28. One session compared `d8fb8b7` with `56b1230`.
+The two builds alternated, and the first player in each pair also
+alternated. Games were one at a time on a loopback Showdown server.
+The local challenge path does not accept a battle seed, so each game
+drew its own random teams. Foul Play was an external process at
+commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+Foul Play was not vendored. Learning was off. Live search stayed 12
+worlds at 400 ms. There were no ties or unfinished games. The
+interval is the same 95% Wilson interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `d8fb8b7` | Foul Play | 50 | 23 | 27 | 0.460 | 0.330-0.596 | 80.3 | 28.5 |
+| `56b1230` | Foul Play | 50 | 29 | 21 | 0.580 | 0.442-0.706 | 105.7 | 31.6 |
+
+`56b1230` won 29 games and `d8fb8b7` won 23. The intervals overlap,
+so this A/B is a screen, not a confirmed gain. The `56b1230` interval
+still includes values under 0.55. The ablation screens were not run.
+A 100-game confirmation was not run. The 200-game local gates were
+not replayed. No public ladder game was played. Mean turns are the
+client battle turn at the end of each game.
+
+## Per-Pokemon forme screen, 2026-12-29
+
+Date: 2026-12-29. The build is `6be96f0`. Forme tracking is keyed on
+each Pokemon, Mega formes stay for the battle, and other formes clear
+when that Pokemon switches. Pokedex and replay-log lookups are cached.
+On one fixed position, mean visits over 6 searches were 54,520,167
+before the cache and 58,165,667 after it. Learning was off. Live
+search stayed 12 worlds at 400 ms. Foul Play was an external process
+at commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+Foul Play was not vendored. There were no ties. The interval is the
+same 95% Wilson interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `6be96f0` | Foul Play | 30 | 11 | 19 | 0.367 | 0.219-0.545 | 101.0 | 29.3 | 2007766 |
+
+The 30-game sanity screen finished 11-19. That is below the 29-21
+A/B row for `56b1230`, and the intervals overlap. This screen does
+not confirm the earlier A/B point estimate. A 100-game confirmation
+was not run. No public ladder game was played. Mean turns are
+protocol `|turn|` counts from the saved records.

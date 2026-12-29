@@ -31,6 +31,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The 2026-12-28 item and level screens are in `docs/results.md`. Empty-item, per-species item hints, and revealed opponent levels finished 25-25 over 50 games against Foul Play. The earlier mega-set screens on that branch stayed at or under 48% and were reverted.
 - The 2026-12-28 mega-set screens are in `docs/results.md`. Pad-mega fill finished 15-15 against Foul Play. Visit share finished 9-21 and was reverted. The 55% Foul Play gate was not met.
 - The combined item, level, and mega-set screen on `300f04f` finished 25-25 over 50 Foul Play games. The 100-game confirmation was not run.
+- Native search sends the live Mega or battle forme after poke-env leaves `species` on the pre-forme name. A transformed Ditto copies stats, moves, types, ability, and boosts. Damage inference uses the current slot's completed-turn move, and an empty item stays empty.
+- The 2026-12-28 forme screens are in `docs/results.md`. After the logged-forme leak was fixed, `5d04463` finished 15-15 against Foul Play, matching the same-session `a97a3b7` control. Pooled duplicate-world time finished 10-20 and was reverted. `3d7b772` finished 11-19. No screen cleared 55%.
+- A transformed Ditto keeps its own held item. The rebased `ba5bd8d` screen finished 11-19 against Foul Play.
+- The matched Foul Play A/B is in `docs/results.md`. `56b1230` finished 29-21 and `d8fb8b7` finished 23-27 over 50 games each. The intervals overlap, so that A/B is a screen, not a confirmed gain.
+- Battle formes are tracked per Pokemon. A Mega stays for the battle, and Blade, Zen, and other temporary formes clear when that Pokemon switches. The `6be96f0` sanity screen finished 11-19 against Foul Play.
 
 ## [0.3.0] - 2026-12-18
 
