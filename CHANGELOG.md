@@ -9,6 +9,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- Forme tracking drops a finished battle and keeps only the last 8 battles. `|replace|` maps the revealed Zoroark after Illusion breaks, including when the battle object still shows the disguise.
 - Native search now looks up a mega randbats set from public level, a revealed stone, or Dragon Ascent, and can give one unrevealed pad that unused mega set. The engine id stays the battle species so Mega Evolution can still happen. Revealed Hidden Power ids are compared as engine ids, and a level-65 Rayquaza counts as the team's mega.
 - Native search treats a Showdown request item of `""` as no item. After Knock Off, White Herb, or another consumed item, the live request is empty, and the mapper had been putting the set item back on.
 - An item hint from the previous opposing active no longer follows the next Pokemon. Search also ignores an implied item that the current species cannot hold.
@@ -36,6 +37,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - A transformed Ditto keeps its own held item. The rebased `ba5bd8d` screen finished 11-19 against Foul Play.
 - The matched Foul Play A/B is in `docs/results.md`. `56b1230` finished 29-21 and `d8fb8b7` finished 23-27 over 50 games each. The intervals overlap, so that A/B is a screen, not a confirmed gain.
 - Battle formes are tracked per Pokemon. A Mega stays for the battle, and Blade, Zen, and other temporary formes clear when that Pokemon switches. The `6be96f0` sanity screen finished 11-19 against Foul Play.
+- The 100-game confirmation of `15369d3` is in `docs/results.md`. It finished 37-63 against Foul Play. The 55% gate was not met, and the README win-rate claim is unchanged.
 
 ## [0.3.0] - 2026-12-18
 

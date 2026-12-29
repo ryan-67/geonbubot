@@ -12,7 +12,7 @@ import atexit
 import json
 import multiprocessing
 import random
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
@@ -1766,6 +1766,11 @@ def live_species(pokemon: object, battle: object | None = None) -> str:
     sun is the signal. Transform copies another Pokémon onto Ditto.
     """
     ident = normalize_name(str(getattr(pokemon, "species", "") or "")) or "pikachu"
+    # Illusion keeps the disguise on the battle object until |replace|.
+    # After the break, the log names the real Pokemon even if species lags.
+    revealed = _revealed_species(pokemon, battle)
+    if revealed:
+        ident = revealed
     if bool(getattr(pokemon, "transformed", False)):
         copied = _species_matching_battle_stats(pokemon)
         if copied:
@@ -1823,19 +1828,58 @@ def _ident_key(ident: str) -> str:
     return ident
 
 
-_FORME_LOGS: dict[int, tuple[int, str, dict[str, str], dict[str, bool]]] = {}
+_FORME_LOG_LIMIT = 8
+_FormeCache = tuple[int, str, dict[str, str], dict[str, bool], dict[str, str]]
+_FORME_LOGS: OrderedDict[int, _FormeCache] = OrderedDict()
 
 
-def _forme_log(battle: object) -> dict[str, str]:
-    """Per-Pokémon forme map. Mega formes stay. Other formes clear on switch."""
+def forget_forme_log(battle: object) -> None:
+    """Drop one battle's forme cache. Safe to call when the battle is missing."""
+    _FORME_LOGS.pop(id(battle), None)
+
+
+def _remember_forme_log(cache_key: int, entry: _FormeCache) -> None:
+    _FORME_LOGS[cache_key] = entry
+    _FORME_LOGS.move_to_end(cache_key)
+    while len(_FORME_LOGS) > _FORME_LOG_LIMIT:
+        _FORME_LOGS.popitem(last=False)
+
+
+def _cached_forme_log(battle: object) -> _FormeCache | None:
     log = _replay_text(battle)
     cache_key = id(battle)
     cached = _FORME_LOGS.get(cache_key)
     if cached is not None and cached[0] == len(log) and cached[1] == log:
+        _FORME_LOGS.move_to_end(cache_key)
+        return cached
+    return None
+
+
+def _revealed_species(pokemon: object, battle: object | None) -> str:
+    """Species named by |replace| for this side's active Pokemon."""
+    if battle is None or pokemon is None or not _is_active_pokemon(pokemon, battle):
+        return ""
+    side = _pokemon_side(pokemon, battle)
+    if not side:
+        return ""
+    _forme_log(battle)
+    cached = _FORME_LOGS.get(id(battle))
+    if cached is None:
+        return ""
+    return cached[4].get(side, "")
+
+
+def _forme_log(battle: object) -> dict[str, str]:
+    """Per-Pokémon forme map. Mega formes stay. Other formes clear on switch."""
+    cached = _cached_forme_log(battle)
+    if cached is not None:
         return cached[2]
+    log = _replay_text(battle)
+    cache_key = id(battle)
     formes: dict[str, str] = {}
     mega: dict[str, bool] = {}
     active: dict[str, str] = {}
+    revealed: dict[str, str] = {}
     for line in log.splitlines():
         parts = line.split("|")
         if len(parts) < 3:
@@ -1851,6 +1895,19 @@ def _forme_log(battle: object) -> dict[str, str]:
                 formes[previous] = ""
             if not mega.get(key, False):
                 formes[key] = ""
+            active[side] = key
+            revealed.pop(side, None)
+            continue
+        if parts[1] == "replace" and len(parts) > 3:
+            # Illusion broke. The previous nickname was the disguise.
+            previous = active.get(side, "")
+            if previous and previous != key and not mega.get(previous, False):
+                formes[previous] = ""
+            species = normalize_name(parts[3].split(",")[0])
+            if species:
+                revealed[side] = species
+                formes[key] = species
+                mega[key] = _is_mega_species(species)
             active[side] = key
             continue
         if parts[1] == "-mega" and len(parts) > 3:
@@ -1875,7 +1932,7 @@ def _forme_log(battle: object) -> dict[str, str]:
                 continue
             formes[key] = changed
             mega[key] = _is_mega_species(changed)
-    _FORME_LOGS[cache_key] = (len(log), log, formes, mega)
+    _remember_forme_log(cache_key, (len(log), log, formes, mega, revealed))
     return formes
 
 

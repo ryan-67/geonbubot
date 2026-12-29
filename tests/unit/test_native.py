@@ -1430,6 +1430,55 @@ def test_transformed_ditto_keeps_its_own_item_when_copying_mega_charizard() -> N
     assert mapped.item != "charizarditex"
 
 
+def test_forme_log_cache_keeps_only_the_last_eight_battles() -> None:
+    from geonbubot.engine import native
+
+    native._FORME_LOGS.clear()
+    battles = [
+        SimpleNamespace(replay_log=f"|switch|p2a: Gengar|Gengar, L80\n|turn|{index}")
+        for index in range(9)
+    ]
+    for battle in battles:
+        native._forme_log(battle)
+    assert len(native._FORME_LOGS) == 8
+    assert id(battles[0]) not in native._FORME_LOGS
+    assert id(battles[-1]) in native._FORME_LOGS
+    native.forget_forme_log(battles[-1])
+    assert id(battles[-1]) not in native._FORME_LOGS
+    assert len(native._FORME_LOGS) == 7
+
+
+def test_replace_maps_the_revealed_zoroark_after_illusion_breaks() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    from geonbubot.engine.native import live_species
+
+    # The battle object can still show the disguise on the turn Illusion breaks.
+    disguise = Pokemon(6, species="gengar")
+    disguise.item = "unknown_item"
+    disguise.mega_evolve("Gengarite")
+    battle = _live_battle(_ours_blissey(), disguise)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|replace|p2a: Zoroark|Zoroark, L84",
+        ]
+    )
+    assert live_species(disguise, battle) == "zoroark"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "zoroark"
+    assert state.side_two.pokemon[0].mega_evolved is False
+
+    zoroark = Pokemon(6, species="zoroark")
+    zoroark.item = "unknown_item"
+    revealed = _live_battle(_ours_blissey(), zoroark)
+    revealed.replay_log = battle.replay_log
+    assert live_species(zoroark, revealed) == "zoroark"
+
+
 def test_pad_does_not_repeat_a_base_species_forme() -> None:
     import poke_engine
 
