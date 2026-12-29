@@ -1794,45 +1794,89 @@ def _sun_is_up(battle: object | None) -> bool:
 
 
 def _forme_from_log(pokemon: object, battle: object | None) -> str:
-    """Latest mega or forme id for this Pokémon's side, from the replay log."""
+    """Latest mega or forme id for this Pokémon, from the replay log."""
     if battle is None or pokemon is None:
         return ""
+    key = _pokemon_log_key(pokemon, battle)
+    if not key:
+        return ""
+    formes = _forme_log(battle)
+    found = formes.get(key, "")
+    return found
+
+
+def _pokemon_log_key(pokemon: object, battle: object) -> str:
     side = _pokemon_side(pokemon, battle)
-    if not side:
+    name = normalize_name(str(getattr(pokemon, "name", "") or ""))
+    if not side or not name:
         return ""
+    return f"{side}: {name}"
+
+
+def _ident_key(ident: str) -> str:
+    """``p2a: Aegislash`` is stored as ``p2: Aegislash``."""
+    if len(ident) >= 4 and ident[0] == "p" and ident[1] in "12" and ident[2] in "abc":
+        ident = ident[:2] + ident[3:]
+    if ": " in ident:
+        side, name = ident.split(": ", 1)
+        return f"{side}: {normalize_name(name)}"
+    return ident
+
+
+_FORME_LOGS: dict[int, tuple[int, str, dict[str, str], dict[str, bool]]] = {}
+
+
+def _forme_log(battle: object) -> dict[str, str]:
+    """Per-Pokémon forme map. Mega formes stay. Other formes clear on switch."""
     log = _replay_text(battle)
-    if not log:
-        return ""
-    forme = ""
-    mega = False
+    cache_key = id(battle)
+    cached = _FORME_LOGS.get(cache_key)
+    if cached is not None and cached[0] == len(log) and cached[1] == log:
+        return cached[2]
+    formes: dict[str, str] = {}
+    mega: dict[str, bool] = {}
+    active: dict[str, str] = {}
     for line in log.splitlines():
         parts = line.split("|")
         if len(parts) < 3:
             continue
         ident = parts[2]
-        if not ident.startswith(side):
+        key = _ident_key(ident)
+        side = key[:2] if key.startswith(("p1", "p2")) else ""
+        if not side:
             continue
         if parts[1] in {"switch", "drag"}:
-            if not mega:
-                forme = ""
+            previous = active.get(side, "")
+            if previous and not mega.get(previous, False):
+                formes[previous] = ""
+            if not mega.get(key, False):
+                formes[key] = ""
+            active[side] = key
             continue
         if parts[1] == "-mega" and len(parts) > 3:
-            mega = True
             stone = normalize_name(parts[-1])
-            base = normalize_name(str(getattr(pokemon, "species", "") or ""))
+            current = formes.get(key, "")
+            base = _base_species(current) if current else ""
+            if not base:
+                # The nickname is the species name in random battles.
+                base = normalize_name(key.split(": ", 1)[-1])
             guess = base + "mega"
             if stone.endswith("x"):
                 guess = base + "megax"
             elif stone.endswith("y"):
                 guess = base + "megay"
             if guess in _pokedex():
-                forme = guess
+                formes[key] = guess
+                mega[key] = True
             continue
         if parts[1] in {"detailschange", "-formechange"} and len(parts) > 3:
             changed = normalize_name(parts[3].split(",")[0])
-            if changed:
-                forme = changed
-    return forme
+            if not changed:
+                continue
+            formes[key] = changed
+            mega[key] = _is_mega_species(changed)
+    _FORME_LOGS[cache_key] = (len(log), log, formes, mega)
+    return formes
 
 
 def _is_active_pokemon(pokemon: object, battle: object | None) -> bool:
@@ -1872,10 +1916,28 @@ def _base_map(pokemon: object) -> dict[str, int] | None:
     return bases
 
 
+_FORME_MATCH: dict[tuple[object, ...], str] = {}
+_COPY_MATCH: dict[tuple[object, ...], str] = {}
+
+
+def _stats_key(bases: dict[str, int]) -> tuple[int, ...]:
+    return tuple(bases[stat] for stat in _BASE_KEYS)
+
+
 def _forme_matching_bases(pokemon: object, ident: str) -> str:
     bases = _base_map(pokemon)
     if bases is None:
         return ident
+    cache_key = (ident, _stats_key(bases), _types(pokemon))
+    cached = _FORME_MATCH.get(cache_key)
+    if cached is not None:
+        return cached
+    matched = _forme_matching_bases_uncached(pokemon, ident, bases)
+    _FORME_MATCH[cache_key] = matched
+    return matched
+
+
+def _forme_matching_bases_uncached(pokemon: object, ident: str, bases: dict[str, int]) -> str:
     dex = _pokedex()
     entry = dex.get(ident)
     family = ident
@@ -1914,6 +1976,16 @@ def _species_matching_battle_stats(pokemon: object) -> str:
     types = _types(pokemon)
     if bases is None:
         return ""
+    cache_key = (_stats_key(bases), types)
+    cached = _COPY_MATCH.get(cache_key)
+    if cached is not None:
+        return cached
+    matched = _species_matching_battle_stats_uncached(bases, types)
+    _COPY_MATCH[cache_key] = matched
+    return matched
+
+
+def _species_matching_battle_stats_uncached(bases: dict[str, int], types: tuple[str, str]) -> str:
     dex = _pokedex()
     typed: list[str] = []
     stats_only: list[str] = []

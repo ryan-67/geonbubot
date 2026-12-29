@@ -826,7 +826,7 @@ the same-session `a97a3b7` control at 15-15. `3d7b772` keeps the forme,
 Transform, damage, and empty-item fixes, and reads the Mega Stone from
 the last Showdown field. Its 30-game interval overlaps the control.
 The two mapper screens after the leak fix, `5d04463` and `3d7b772`,
-won 26 of 60 (0.433, 0.315-0.559). That combined interval also overlaps
+won 26 of 60 (0.433, 0.316-0.559). That combined interval also overlaps
 the control. No screen cleared 55%. A 100-game confirmation was not
 run. The 200-game local gates were not replayed. No public ladder game
 was played.
@@ -875,11 +875,9 @@ interval is the same 95% Wilson interval as the tables above.
 | `d8fb8b7` | Foul Play | 50 | 23 | 27 | 0.460 | 0.330-0.596 | 80.3 | 28.5 |
 | `56b1230` | Foul Play | 50 | 29 | 21 | 0.580 | 0.442-0.706 | 105.7 | 31.6 |
 
-`56b1230` won 29 games and `d8fb8b7` won 23. The PR build is 6 wins
-ahead of main, so the forme, Transform, and damage pieces stay. The
-ablation screens were not run. The intervals overlap. This A/B does
-not by itself clear a 55% Foul Play gate: the `56b1230` interval
-still includes values under 0.55. A 100-game confirmation was not
-run. The 200-game local gates were not replayed. No public ladder
-game was played. Mean turns are the client battle turn at the end of
-each game.
+`56b1230` won 29 games and `d8fb8b7` won 23. The intervals overlap,
+so this A/B is a screen, not a confirmed gain. The `56b1230` interval
+still includes values under 0.55. The ablation screens were not run.
+A 100-game confirmation was not run. The 200-game local gates were
+not replayed. No public ladder game was played. Mean turns are the
+client battle turn at the end of each game.

@@ -1233,6 +1233,114 @@ def test_later_active_does_not_keep_a_previous_mega_forme() -> None:
     assert state.side_two.pokemon[0].mega_evolved is False
 
 
+def test_aegislash_returns_in_shield_forme_after_a_side_mega() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
+def test_returning_mega_keeps_its_mega_forme_after_a_later_blade_change() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    from geonbubot.engine.native import _forme_from_log
+
+    gengar = Pokemon(6, species="gengar")
+    gengar.item = "unknown_item"
+    gengar.mega_evolve("Gengarite")
+    battle = _live_battle(_ours_blissey(), gengar)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Gengar|Gengar-Mega, L80",
+        ]
+    )
+    assert _forme_from_log(gengar, battle) == "gengarmega"
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "gengarmega"
+    assert state.side_two.pokemon[0].mega_evolved is True
+
+
+def test_blade_forme_clears_when_aegislash_switches_out_after_a_mega() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Gengar|Gengar, L80",
+            "|-mega|p2a: Gengar|Gengar|Gengarite",
+            "|detailschange|p2a: Gengar|Gengar-Mega, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
+def test_zen_forme_clears_when_darmanitan_switches_out_and_back() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    darmanitan = Pokemon(6, species="darmanitan")
+    darmanitan.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), darmanitan)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Darmanitan|Darmanitan, L80",
+            "|-formechange|p2a: Darmanitan|Darmanitan-Zen, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Darmanitan|Darmanitan, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "darmanitan"
+
+
+def test_forme_switch_without_a_mega_returns_the_base_forme() -> None:
+    import poke_engine
+    from poke_env.battle.pokemon import Pokemon
+
+    aegislash = Pokemon(6, species="aegislash")
+    aegislash.item = "unknown_item"
+    battle = _live_battle(_ours_blissey(), aegislash)
+    battle.replay_log = "\n".join(
+        [
+            "|switch|p2a: Aegislash|Aegislash, L80",
+            "|detailschange|p2a: Aegislash|Aegislash-Blade, L80",
+            "|switch|p2a: Golem|Golem, L80",
+            "|switch|p2a: Aegislash|Aegislash, L80",
+        ]
+    )
+    state = _state(poke_engine, battle, load_sets(), "", None)
+    assert state.side_two.pokemon[0].id == "aegislash"
+
+
 def test_opponent_battle_formes_use_the_live_forme_id() -> None:
     import poke_engine
     from poke_env.battle.pokemon import Pokemon
