@@ -34,7 +34,7 @@ from geonbubot.belief.posterior import Evidence, normalize_name, update_posterio
 from geonbubot.data.records import scrub_protocol, scrub_request, write_record
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.bridge import engine_available
-from geonbubot.engine.native import WorldPool, live_species, mcts_pick
+from geonbubot.engine.native import WorldPool, forget_forme_log, live_species, mcts_pick
 from geonbubot.engine.tactics import tactic_choice
 from geonbubot.models.features import (
     ActionOption,
@@ -222,6 +222,7 @@ class GeonbuPlayer(Player):
         self._pending.setdefault(tag, []).append(row)
 
     def _battle_finished_callback(self, battle: AbstractBattle) -> None:
+        forget_forme_log(battle)
         if self.record_dir is None:
             return
         tag = str(getattr(battle, "battle_tag", "") or "")

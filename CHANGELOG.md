@@ -9,6 +9,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- Forme tracking drops a finished battle and keeps only the last 8 battles. `|replace|` maps the revealed Zoroark after Illusion breaks, including when the battle object still shows the disguise.
 - Native search now looks up a mega randbats set from public level, a revealed stone, or Dragon Ascent, and can give one unrevealed pad that unused mega set. The engine id stays the battle species so Mega Evolution can still happen. Revealed Hidden Power ids are compared as engine ids, and a level-65 Rayquaza counts as the team's mega.
 - Native search treats a Showdown request item of `""` as no item. After Knock Off, White Herb, or another consumed item, the live request is empty, and the mapper had been putting the set item back on.
 - An item hint from the previous opposing active no longer follows the next Pokemon. Search also ignores an implied item that the current species cannot hold.
