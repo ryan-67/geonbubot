@@ -904,3 +904,42 @@ A/B row for `56b1230`, and the intervals overlap. This screen does
 not confirm the earlier A/B point estimate. A 100-game confirmation
 was not run. No public ladder game was played. Mean turns are
 protocol `|turn|` counts from the saved records.
+
+## Merged main confirmation, 2026-12-29
+
+Date: 2026-12-29. The build is `15369d3`, the merge of PR #18 on
+`main`. The cache bound and the `|replace|` mapper were not loaded
+for these games. Learning was off. Live search stayed 12 worlds at
+400 ms. Games were `gen6randombattle` on a loopback Showdown server,
+one game at a time. Foul Play was an external process at commit
+`8f541f80f91f960603673796559f796b10ccf0fb`, with `search-time-ms 800`,
+`search-parallelism 2`, and `search-threads 1`. Foul Play was not
+vendored. There were no ties or unfinished games. The interval is
+the same 95% Wilson interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `15369d3` | Foul Play | 100 | 37 | 63 | 0.370 | 0.282-0.468 | 84.7 | 32.5 | 2854000 |
+
+The confirmation finished 37-63. The interval sits below 0.55, so
+the README win-rate claim is unchanged. Mean turns are protocol
+`|turn|` counts from the 100 saved records. Mean visits are the mean
+of each game's mean visits per decision. No public ladder game was
+played.
+
+The 63 losses have three common patterns. A Pokemon that was
+poisoned, burned, paralyzed, frozen, or asleep from a move fainted
+in 51 losses and 17 wins. One opposing Pokemon was the last mover
+before at least three of our faints in 40 losses and 4 wins. We were
+down to two Pokemon while the opponent still had four or more in 37
+losses and 1 win.
+
+The highest-leverage fix is to stop treating Recover, Roost, Wish,
+Protect, and similar passive turns as progress when the opponent is
+free to attack. Losses used those moves on 342 of 2357 decisions
+(0.15). Wins used them on 101 of 1361 decisions (0.07). A streak of
+four or more passive turns happened in 15 losses and 1 win. In
+`battle-gen6randombattle-459`, Xatu chose Roost for more than ten
+turns against Lickilicky and Starmie then chose Recover for more
+than ten turns against Seismitoad, with search scores staying near
+0.35. That fix is not in this change.
