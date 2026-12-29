@@ -856,3 +856,30 @@ The 30-game row finished 11-19. The interval overlaps the earlier
 was not run. The 200-game local gates were not replayed. No public
 ladder game was played. Mean turns are protocol `|turn|` counts from
 the saved records.
+
+## Matched Foul Play A/B, 2026-12-28
+
+Date: 2026-12-28. One session compared `d8fb8b7` with `56b1230`.
+The two builds alternated, and the first player in each pair also
+alternated. Games were one at a time on a loopback Showdown server.
+The local challenge path does not accept a battle seed, so each game
+drew its own random teams. Foul Play was an external process at
+commit `8f541f80f91f960603673796559f796b10ccf0fb`, with
+`search-time-ms 800`, `search-parallelism 2`, and `search-threads 1`.
+Foul Play was not vendored. Learning was off. Live search stayed 12
+worlds at 400 ms. There were no ties or unfinished games. The
+interval is the same 95% Wilson interval as the tables above.
+
+| Build | Opponent | Games | Wins | Losses | Win rate | 95% CI | Mean s/game | Mean turns/game |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| `d8fb8b7` | Foul Play | 50 | 23 | 27 | 0.460 | 0.330-0.596 | 80.3 | 28.5 |
+| `56b1230` | Foul Play | 50 | 29 | 21 | 0.580 | 0.442-0.706 | 105.7 | 31.6 |
+
+`56b1230` won 29 games and `d8fb8b7` won 23. The PR build is 6 wins
+ahead of main, so the forme, Transform, and damage pieces stay. The
+ablation screens were not run. The intervals overlap. This A/B does
+not by itself clear a 55% Foul Play gate: the `56b1230` interval
+still includes values under 0.55. A 100-game confirmation was not
+run. The 200-game local gates were not replayed. No public ladder
+game was played. Mean turns are the client battle turn at the end of
+each game.
