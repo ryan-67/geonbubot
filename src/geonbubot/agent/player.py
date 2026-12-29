@@ -77,6 +77,7 @@ class GeonbuPlayer(Player):
         )
         self.policy_weight = 0.0
         self.world_ms = 400
+        self.search_worlds = 12
         self.hidden_teams = False
         self.joint_sets = joint_sets
         self.switch_prior = False
@@ -142,7 +143,7 @@ class GeonbuPlayer(Player):
             self.snapshot,
             self.search_ms,
             memory.implied_item,
-            worlds=12,
+            worlds=self.search_worlds,
             pool=self.worlds,
             prior=prior,
             prior_weight=self.policy_weight,

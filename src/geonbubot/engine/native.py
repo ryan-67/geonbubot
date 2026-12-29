@@ -200,7 +200,11 @@ class WorldPool:
         if not blobs:
             return []
         futures = [self._executor.submit(_search_blob, blob, int(duration_ms)) for blob in blobs]
-        return [_scores_from(future, timeout=8) for future in futures]
+        # A queued world waits behind earlier waves. The timeout has to cover
+        # that wait, or a 4 s world on a full pool is dropped as a failure.
+        waves = max(1, (len(blobs) + self.workers - 1) // self.workers)
+        timeout = max(8.0, waves * (max(1, int(duration_ms)) / 1000.0) + 4.0)
+        return [_scores_from(future, timeout=timeout) for future in futures]
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)

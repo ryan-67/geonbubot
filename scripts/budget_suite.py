@@ -1,0 +1,159 @@
+"""Build or remeasure the offline budget suite.
+
+Examples:
+  uv run python scripts/budget_suite.py sample --records /tmp/fp-confirm-100-records
+  uv run python scripts/budget_suite.py oracle
+  uv run python scripts/budget_suite.py sweep
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from geonbubot.engine.native import WorldPool
+from geonbubot.eval.budget_suite import (
+    ARMS,
+    ORACLE_SEEDS,
+    ORACLE_WORLD_MS,
+    ORACLE_WORLDS,
+    SUITE_SEED,
+    SUITE_SIZE,
+    agreement,
+    default_snapshot,
+    load_records,
+    load_suite,
+    majority_move,
+    percentile,
+    sample_positions,
+    search_position,
+    write_suite,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE = ROOT / "data" / "suite" / "positions.jsonl"
+ORACLE = ROOT / "data" / "suite" / "oracle.jsonl"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=("sample", "oracle", "sweep", "adaptive"))
+    parser.add_argument("--records", type=Path, default=Path("/tmp/fp-confirm-100-records"))
+    parser.add_argument("--limit", type=int, default=0)
+    args = parser.parse_args()
+    if args.command == "sample":
+        rows = sample_positions(load_records(args.records), size=SUITE_SIZE, seed=SUITE_SEED)
+        write_suite(SUITE, rows)
+        print(f"wrote {len(rows)} positions to {SUITE}")
+        return
+    if args.command == "oracle":
+        _oracle(args.limit)
+        return
+    if args.command == "sweep":
+        _sweep(args.limit)
+        return
+    _adaptive(args.limit)
+
+
+def _oracle(limit: int) -> None:
+    rows = load_suite(SUITE)
+    if limit:
+        rows = rows[:limit]
+    done = _load_done(ORACLE)
+    snapshot = default_snapshot()
+    pool = WorldPool()
+    try:
+        with ORACLE.open("a", encoding="utf-8") as handle:
+            for index, row in enumerate(rows, start=1):
+                if row["id"] in done:
+                    continue
+                votes: list[str] = []
+                seconds = 0.0
+                for _seed in range(ORACLE_SEEDS):
+                    move, elapsed, _visits = search_position(
+                        row,
+                        snapshot,
+                        pool,
+                        worlds=ORACLE_WORLDS,
+                        world_ms=ORACLE_WORLD_MS,
+                    )
+                    votes.append(move)
+                    seconds += elapsed
+                payload = {
+                    "id": row["id"],
+                    "votes": votes,
+                    "oracle": majority_move(votes),
+                    "seconds": round(seconds, 3),
+                }
+                handle.write(json.dumps(payload, sort_keys=True) + "\n")
+                handle.flush()
+                print(
+                    f"oracle {index}/{len(rows)} {row['id']} {payload['oracle']} "
+                    f"votes={votes} seconds={seconds:.1f}",
+                    flush=True,
+                )
+    finally:
+        pool.close()
+
+
+def _sweep(limit: int) -> None:
+    rows = load_suite(SUITE)
+    if limit:
+        rows = rows[:limit]
+    oracle = {item["id"]: item for item in _load_done_rows(ORACLE)}
+    snapshot = default_snapshot()
+    pool = WorldPool()
+    summary: dict[str, object] = {}
+    try:
+        for name, (worlds, world_ms) in ARMS.items():
+            times: list[float] = []
+            scored: list[dict[str, str]] = []
+            for row in rows:
+                move, elapsed, _visits = search_position(
+                    row, snapshot, pool, worlds=worlds, world_ms=world_ms
+                )
+                times.append(elapsed)
+                scored.append(
+                    {
+                        "oracle": str(oracle.get(row["id"], {}).get("oracle") or ""),
+                        name: move,
+                    }
+                )
+            summary[name] = {
+                "agreement": round(agreement(scored, name), 4),
+                "p50_s": round(percentile(times, 0.50), 3),
+                "p95_s": round(percentile(times, 0.95), 3),
+                "mean_s": round(sum(times) / len(times), 3) if times else 0.0,
+            }
+            print(name, summary[name], flush=True)
+    finally:
+        pool.close()
+    out = ROOT / "data" / "suite" / "sweep.json"
+    out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _adaptive(limit: int) -> None:
+    """Placeholder filled after the static sweep picks a base arm."""
+    del limit
+    raise SystemExit("adaptive measurement is run after the static sweep")
+
+
+def _load_done(path: Path) -> set[str]:
+    return {str(row.get("id") or "") for row in _load_done_rows(path)}
+
+
+def _load_done_rows(path: Path) -> list[dict[str, object]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, object]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            payload = json.loads(line)
+            if isinstance(payload, dict):
+                rows.append(payload)
+    return rows
+
+
+if __name__ == "__main__":
+    main()
