@@ -943,3 +943,33 @@ four or more passive turns happened in 15 losses and 1 win. In
 turns against Lickilicky and Starmie then chose Recover for more
 than ten turns against Seismitoad, with search scores staying near
 0.35. That fix is not in this change.
+
+## Complete opponent sets, 2026-12-29
+
+[Diagnosis, decisions and ranked follow-ups](analysis/joint-sets.md) · [Game results in play order](results/joint-sets.csv)
+
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean turns/game | Mean visits/turn |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `9aed221` | Foul Play | 50 | 17 | 33 | 0.340 | 0.224–0.478 | 143.54 | 29.72 | 1,194,636 |
+| `105256c` joint sets | Foul Play | 50 | 27 | 23 | 0.540 | 0.404–0.670 | 181.67 | 38.92 | 1,204,327 |
+
+A single session alternated control then challenger 50 times with fresh
+random teams, one game at a time. Four diagnostic games and one preflight
+with a result parser error preceded the run. No games were dropped from
+the session. There were no ties or protocol errors. All 3,865 recorded
+decisions returned 12 nonempty searches.
+
+Loopback Showdown `f81cfd08` ran `gen6randombattle` with local guests.
+One external Foul Play process at `8f541f80` used `--search-time-ms 800
+--search-parallelism 2 --search-threads 1`. Both bots used the same Gen 6
+build of poke-engine 0.0.48. Each geonbubot process used three workers
+on a host with a two-CPU quota, 12 × 400 ms, visit averages, status clocks
+on, learning and hidden-team filtering off. The challenger enabled
+`GeonbuPlayer(joint_sets=True)`.
+
+Seconds run from challenge through completion. The CSV's
+`mean_mcts_seconds` includes state construction. Turns count protocol
+turns. Visits/turn averages each game's mean summed root visits per
+recorded decision including replacements. Pooling decisions gives
+1,171,393 vs 1,082,785. The challenger remains opt-in. No public ladder
+games or 200-game readiness gates were run.

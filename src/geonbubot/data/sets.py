@@ -20,7 +20,8 @@ import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -29,10 +30,11 @@ from geonbubot.formats import BATTLE_FORMAT
 
 SETS_URL = "https://data.pkmn.cc/randbats/gen6randombattle.json"
 STATS_URL = "https://data.pkmn.cc/randbats/stats/gen6randombattle.json"
+FULL_URL = "https://data.pkmn.cc/randbats/full/gen6randombattle.json"
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_PIN_FILES = frozenset({"sets.json", "stats.json"})
+_PIN_FILES = frozenset({"sets.json", "stats.json", "full.json"})
 _SPECIES_KEYS = frozenset({"level", "abilities", "items", "roles", "evs", "ivs"})
 _ROLE_SET_KEYS = frozenset({"abilities", "items", "moves", "evs", "ivs"})
 _ROLE_STAT_KEYS = frozenset({"weight", "abilities", "items", "moves", "evs", "ivs"})
@@ -48,6 +50,23 @@ _STAT_FIELDS = {
 
 class SetDataError(ValueError):
     """The randbats JSON or its manifest does not match the expected shape."""
+
+
+def normalize_name(name: str) -> str:
+    """Compare Showdown ids and display names on the same key."""
+    return "".join(char for char in name.casefold() if char.isalnum())
+
+
+@dataclass(frozen=True)
+class FullSet:
+    """One joint outcome of the Gen 6 team generator, with its sample count."""
+
+    level: int
+    item: str
+    ability: str
+    moves: tuple[str, ...]
+    role: str
+    count: int
 
 
 @dataclass(frozen=True)
@@ -141,6 +160,7 @@ class SnapshotManifest:
     stats: FilePin
     species_count: int
     role_count: int
+    full: FilePin | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +170,7 @@ class RandbatsSnapshot:
     manifest: SnapshotManifest
     sets: tuple[SpeciesSet, ...]
     stats: tuple[SpeciesStats, ...]
+    full: Mapping[str, tuple[FullSet, ...]] = field(default_factory=dict, hash=False)
 
 
 def pinned_snapshot_dir() -> Path:
@@ -181,6 +202,55 @@ def parse_stats(payload: object) -> tuple[SpeciesStats, ...]:
     return tuple(_parse_species_stats(name, raw) for name, raw in _species_object(payload).items())
 
 
+def parse_full_sets(
+    payload: object, sets: tuple[SpeciesSet, ...]
+) -> dict[str, tuple[FullSet, ...]]:
+    """Check the publisher's complete sets against the pinned role pools."""
+    raw = _species_object(payload)
+    species = {normalize_name(s.species): s for s in sets}
+    if raw.keys() != species.keys():
+        raise SetDataError("Full sets and roles list different species.")
+    result: dict[str, tuple[FullSet, ...]] = {}
+    for key, mon in species.items():
+        rows = _string_key_dict(raw[key], where=key)
+        if not rows:
+            raise SetDataError(f"No full sets for {key}.")
+        pools = [
+            (
+                r.role,
+                set(map(normalize_name, r.items)) or {""},
+                set(map(normalize_name, r.abilities)),
+                set(map(normalize_name, r.moves)),
+            )
+            for r in mon.roles
+        ]
+        options = []
+        for line, count in rows.items():
+            if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
+                raise SetDataError(f"Invalid full set count for {key}.")
+            parts = line.split(",")
+            if len(parts) != (4 if key == "ditto" else 7) or parts[0] != str(mon.level):
+                raise SetDataError(f"Invalid full set length or level for {key}.")
+            _, item, ability, *moves = parts
+            # A tuple may fit multiple roles. Count it once. Only the spread
+            # needs a role label, and the actual moves determine zero Attack.
+            role = next(
+                (
+                    label
+                    for label, items, abilities, pool in pools
+                    if item in items and ability in abilities and set(moves) <= pool
+                ),
+                None,
+            )
+            if role is None:
+                raise SetDataError(f"No compatible role for a full set of {key}.")
+            if len(set(moves)) != len(moves):
+                raise SetDataError(f"Duplicate move in a full set of {key}.")
+            options.append(FullSet(mon.level, item, ability, tuple(moves), role, count))
+        result[key] = tuple(options)
+    return result
+
+
 def load_sets(path: Path | None = None) -> RandbatsSnapshot:
     """Load the pinned snapshot and check it against the manifest hashes."""
     directory = path if path is not None else pinned_snapshot_dir()
@@ -193,7 +263,10 @@ def load_sets(path: Path | None = None) -> RandbatsSnapshot:
     role_count = sum(len(species.roles) for species in parsed_sets)
     if len(parsed_sets) != manifest.species_count or role_count != manifest.role_count:
         raise SetDataError("Manifest counts do not match the pinned JSON.")
-    return RandbatsSnapshot(manifest=manifest, sets=parsed_sets, stats=parsed_stats)
+    full = {}
+    if manifest.full is not None:
+        full = parse_full_sets(_load_json_bytes(_read_pin(directory, manifest.full)), parsed_sets)
+    return RandbatsSnapshot(manifest=manifest, sets=parsed_sets, stats=parsed_stats, full=full)
 
 
 def fetch_sets(
@@ -203,6 +276,7 @@ def fetch_sets(
     fetched_on: str | None = None,
     sets_url: str = SETS_URL,
     stats_url: str = STATS_URL,
+    full_url: str | None = None,
 ) -> SnapshotManifest:
     """Download sets and stats, check the shape, and write a pinned snapshot.
 
@@ -216,11 +290,18 @@ def fetch_sets(
     try:
         sets_bytes = http.get_bytes(sets_url)
         stats_bytes = http.get_bytes(stats_url)
+        full_bytes = http.get_bytes(full_url) if full_url is not None else None
     except HttpError as exc:
         raise SetDataError(str(exc)) from exc
     parsed_sets = parse_sets(_load_json_bytes(sets_bytes))
     parsed_stats = parse_stats(_load_json_bytes(stats_bytes))
     _assert_aligned(parsed_sets, parsed_stats)
+    full_pin = None
+    if full_url is not None and full_bytes is not None:
+        parse_full_sets(_load_json_bytes(full_bytes), parsed_sets)
+        full_pin = FilePin(
+            full_url, hashlib.sha256(full_bytes).hexdigest(), len(full_bytes), "full.json"
+        )
     dest.mkdir(parents=True, exist_ok=True)
     manifest = SnapshotManifest(
         format_id=BATTLE_FORMAT,
@@ -239,9 +320,12 @@ def fetch_sets(
         ),
         species_count=len(parsed_sets),
         role_count=sum(len(species.roles) for species in parsed_sets),
+        full=full_pin,
     )
     _atomic_bytes(dest / "sets.json", sets_bytes)
     _atomic_bytes(dest / "stats.json", stats_bytes)
+    if full_bytes is not None:
+        _atomic_bytes(dest / "full.json", full_bytes)
     _atomic_text(dest / "manifest.json", _manifest_json(manifest))
     return manifest
 
@@ -481,8 +565,7 @@ def _read_manifest(path: Path) -> SnapshotManifest:
         raise SetDataError("manifest.json is not valid JSON.") from exc
     raw = _string_key_dict(payload, where="manifest")
     allowed = {"format", "fetched_on", "sets", "stats", "species_count", "role_count"}
-    extra = sorted(set(raw) - allowed)
-    if extra or not allowed <= set(raw):
+    if set(raw) - allowed - {"full"} or not allowed <= set(raw):
         raise SetDataError("manifest.json is missing a field or has an unexpected one.")
     format_id = raw["format"]
     fetched_raw = raw["fetched_on"]
@@ -509,6 +592,7 @@ def _read_manifest(path: Path) -> SnapshotManifest:
         fetched_on=fetched_on,
         sets=_read_file_pin(raw["sets"], filename="sets.json"),
         stats=_read_file_pin(raw["stats"], filename="stats.json"),
+        full=_read_file_pin(raw["full"], filename="full.json") if "full" in raw else None,
         species_count=species_count,
         role_count=role_count,
     )
@@ -546,6 +630,8 @@ def _manifest_json(manifest: SnapshotManifest) -> str:
         "sets": _pin_json(manifest.sets),
         "stats": _pin_json(manifest.stats),
     }
+    if manifest.full is not None:
+        payload["full"] = _pin_json(manifest.full)
     return json.dumps(payload, indent=2) + "\n"
 
 

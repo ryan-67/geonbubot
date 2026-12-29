@@ -25,7 +25,7 @@ from geonbubot.data.decisions import rows_from_cache
 from geonbubot.data.http import HttpError
 from geonbubot.data.probe import probe_replays, render_probe_markdown
 from geonbubot.data.replays import ReplayFetchError, fetch_replays
-from geonbubot.data.sets import SetDataError, fetch_sets, load_sets, pinned_snapshot_dir
+from geonbubot.data.sets import FULL_URL, SetDataError, fetch_sets, load_sets, pinned_snapshot_dir
 from geonbubot.env import showdown_settings
 from geonbubot.eval.arena import format_results_markdown, run_match
 from geonbubot.formats import BATTLE_FORMAT
@@ -158,9 +158,17 @@ def arena(
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = False,
 ) -> None:
     """Run the local arena. Same matchups as eval."""
-    evaluate(games=games, search_ms=search_ms, websocket=websocket, weights=weights, output=output)
+    evaluate(
+        games=games,
+        search_ms=search_ms,
+        websocket=websocket,
+        weights=weights,
+        output=output,
+        joint_sets=joint_sets,
+    )
 
 
 @app.command("eval")
@@ -170,6 +178,7 @@ def evaluate(
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = False,
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
     url = _local_websocket(websocket)
@@ -184,7 +193,7 @@ def evaluate(
         results.append(
             asyncio.run(
                 run_match(
-                    make_agent=_agent_factory(search_ms, weights),
+                    make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
                     make_opponent=_baseline_factory(cls),
                     opponent=name,
                     games=games,
@@ -194,6 +203,8 @@ def evaluate(
             )
         )
     text = format_results_markdown(results, search_ms=search_ms)
+    if joint_sets:
+        text += "\nComplete opponent set sampling enabled.\n"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")
     typer.echo(text)
@@ -380,10 +391,10 @@ def fetch_sets_cmd(
         typer.Option(help="Snapshot directory. Defaults to data/sets/gen6randombattle."),
     ] = None,
 ) -> None:
-    """Download and pin the gen6randombattle sets and stats."""
+    """Download and pin the gen6randombattle roles, stats and complete sets."""
     directory = dest if dest is not None else _default_snapshot_dest()
     try:
-        manifest = fetch_sets(directory)
+        manifest = fetch_sets(directory, full_url=FULL_URL)
     except (SetDataError, HttpError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -393,6 +404,8 @@ def fetch_sets_cmd(
     )
     typer.echo(f"sets sha256 {manifest.sets.sha256}")
     typer.echo(f"stats sha256 {manifest.stats.sha256}")
+    if manifest.full is not None:
+        typer.echo(f"full sha256 {manifest.full.sha256}")
 
 
 @app.command("fetch-replays")
@@ -474,6 +487,7 @@ def _agent_factory(
     search_ms: int,
     weights: Path | None,
     pace_s: float = 0.0,
+    joint_sets: bool = False,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
@@ -487,6 +501,7 @@ def _agent_factory(
             search_ms=search_ms,
             net=net,
             pace_s=pace_s,
+            joint_sets=joint_sets,
         )
 
     return factory

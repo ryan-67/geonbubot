@@ -1163,6 +1163,39 @@ def _ours_blissey() -> object:
     return mon
 
 
+def test_revealed_setup_does_not_create_a_choice_lock() -> None:
+    """Local turn 7. Beartic used Swords Dance and then KO'd with Superpower."""
+    import poke_engine
+
+    from geonbubot.engine.native import _world_plans
+
+    active = _mon("beartic", 85, ("ice", "typeless"), ("swordsdance",))
+    active.level = 94
+    active.item = "unknown_item"
+    active.last_move = active.moves["swordsdance"]
+    active.last_move.current_pp = 31
+    active.boosts = {"atk": 2}
+    ours = _mon("hitmonchan", 100, ("fighting", "typeless"), ("drainpunch", "machpunch"))
+    battle = _live_battle(ours, active)
+    bench = _mon("golurk", 49, ("ground", "ghost"), ("stealthrock",))
+    bench.level = 82
+    bench.item = ""
+    battle.opponent_team["bench"] = bench
+    snapshot = load_sets()
+    plans = _world_plans(battle, snapshot, 12, "choiceband", joint_sets=True)
+    assert len(plans) == 12
+    for role, _, salt, sampled in plans:
+        state = _state(poke_engine, battle, snapshot, "choiceband", role, salt, sampled=sampled)
+        bear, golem = state.side_two.pokemon[:2]
+        assert bear.item == "lifeorb"
+        moves = {m.id: m for m in bear.moves}
+        assert moves["swordsdance"].pp == 31
+        assert not moves["superpower"].disabled
+        assert golem.item == "none"
+        assert "stealthrock" in {m.id for m in golem.moves}
+        assert "rockpolish" not in {m.id for m in golem.moves}
+
+
 def test_opponent_mega_keeps_the_mega_forme_in_engine_state() -> None:
     import poke_engine
     from poke_env.battle.pokemon import Pokemon

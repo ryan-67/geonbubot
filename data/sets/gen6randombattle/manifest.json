@@ -14,5 +14,11 @@
     "sha256": "243a268bb5190b4e5bea8c21e6b28f3ced6559e4634c64dba7e404b95ca0fde5",
     "bytes": 228955,
     "filename": "stats.json"
+  },
+  "full": {
+    "url": "https://data.pkmn.cc/randbats/full/gen6randombattle.json",
+    "sha256": "ce7118c1a4b6b37d4eb26a01a45647d789065eb61bee9f37e914f0f8978040fa",
+    "bytes": 225824,
+    "filename": "full.json"
   }
 }

@@ -16,6 +16,18 @@ uv run geonbubot fetch-sets
 spreads, and occurrence weights. Role weights are the prior. The stats file
 has no species-level weight. Some roles omit items.
 
+The optional `full.json` pin records joint draws from the
+[public generator](https://data.pkmn.cc/randbats/full/gen6randombattle.json).
+The initial supplement was fetched on 2026-12-29. The original role files
+retain their 2026-12-16 date. Each count is for a complete set generated on
+a random team, independent of battle outcomes. The loader verifies the
+species, levels and membership in a single role before using any of these
+draws. Subsequent CLI refreshes fetch all three files together. Old
+two-file manifests still load and use the role model.
+
+The data is from [pkmn/randbats](https://github.com/pkmn/randbats) under
+the [MIT license](sets/gen6randombattle/LICENSE).
+
 ## Replays
 
 `geonbubot fetch-replays` pages `replay.pokemonshowdown.com/search.json` and

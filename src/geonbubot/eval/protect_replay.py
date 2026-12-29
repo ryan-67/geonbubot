@@ -24,14 +24,13 @@ from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.native import (
     WorldPool,
     _accumulate,
-    _expand_worlds,
     _parse_turn,
     _penalize_passive,
     _pokedex_bases,
     _protect_count,
-    _role_weights,
     _search_one,
     _state,
+    _world_plans,
 )
 
 _PROTECT_MOVES = frozenset({"protect", "detect", "kingsshield", "spikyshield"})
@@ -273,6 +272,7 @@ def world_search(
     pool: WorldPool | None = None,
     move_id: str = "protect",
     constrain_opponent: str | None = None,
+    joint_sets: bool = False,
 ) -> tuple[
     dict[tuple[str, bool], float],
     list[dict[str, object]],
@@ -287,11 +287,10 @@ def world_search(
     import poke_engine
 
     target = max(1, worlds)
-    roles = _role_weights(battle, snapshot, target)
-    plans = _expand_worlds(roles, target)
+    plans = _world_plans(battle, snapshot, target, implied_item, joint_sets=joint_sets)
     parsed = _parse_turn(battle)
     jobs: list[tuple[object, float]] = []
-    for role, weight, salt in plans:
+    for role, weight, salt, sampled in plans:
         try:
             state = _state(
                 poke_engine,
@@ -301,6 +300,7 @@ def world_search(
                 role,
                 salt,
                 parsed=parsed,
+                sampled=sampled,
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue

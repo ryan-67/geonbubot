@@ -10,11 +10,13 @@ import pytest
 from geonbubot.belief.prior import load_prior
 from geonbubot.data.http import HttpResponse, PoliteClient
 from geonbubot.data.sets import (
+    FULL_URL,
     SETS_URL,
     STATS_URL,
     SetDataError,
     fetch_sets,
     load_sets,
+    parse_full_sets,
     parse_sets,
     parse_stats,
 )
@@ -78,7 +80,39 @@ def test_fetch_sets_pins_bytes_and_reloads_offline(tmp_path: Path) -> None:
     assert snapshot.manifest.sets.sha256 == manifest.sets.sha256
     assert snapshot.manifest.fetched_on == "2026-12-16"
     assert len(snapshot.stats) == 4
+    assert not snapshot.full
     assert load_prior(tmp_path).manifest.role_count == 5
+
+
+def test_full_sets_are_joint_checked_and_hash_pinned(tmp_path: Path) -> None:
+    sets, stats = _fixture_bytes()
+    full = {
+        "pineco": {"88,leftovers,sturdy,protect,rapidspin,spikes,toxic": 7},
+        "arbok": {"89,lifeorb,intimidate,aquatail,coil,earthquake,gunkshot": 3},
+        "archeops": {"82,,defeatist,acrobatics,earthquake,stoneedge,uturn": 2},
+        "wormadam": {"100,leftovers,anticipation,gigadrain,hiddenpowerground,protect,toxic": 1},
+    }
+    transport = _Transport({SETS_URL: sets, STATS_URL: stats, FULL_URL: json.dumps(full).encode()})
+    client = PoliteClient(transport=transport, clock=_Clock(), min_interval=0)
+    fetch_sets(tmp_path, client=client, full_url=FULL_URL)
+    snapshot = load_sets(tmp_path)
+    assert snapshot.full["archeops"][0].item == ""
+    assert snapshot.full["arbok"][0].role == "Setup Sweeper"
+    assert snapshot.full["pineco"][0].count == 7
+    (tmp_path / "full.json").write_bytes(b"{}")
+    with pytest.raises(SetDataError, match=r"full\.json does not match"):
+        load_sets(tmp_path)
+
+    row = next(iter(full["arbok"]))
+    for invalid in (
+        {row: 0},
+        {row: True},
+        {row.replace("89", "80"): 1},
+        {row.replace("lifeorb", "blacksludge"): 1},
+        {row.replace("coil", "earthquake"): 1},
+    ):
+        with pytest.raises(SetDataError):
+            parse_full_sets({**full, "arbok": invalid}, snapshot.sets)
 
 
 def test_load_sets_rejects_a_tampered_file(tmp_path: Path) -> None:

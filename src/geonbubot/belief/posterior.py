@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from geonbubot.data.sets import RandbatsSnapshot, RoleStats, SpeciesStats
+from geonbubot.data.sets import normalize_name as normalize_name
 
 
 @dataclass(frozen=True)
@@ -79,11 +80,6 @@ def update_posterior(
         roles=_normalize(weighted),
         consistent=consistent,
     )
-
-
-def normalize_name(name: str) -> str:
-    """Compare Showdown ids and display names on the same key."""
-    return "".join(char for char in name.casefold() if char.isalnum())
 
 
 def _species_stats(snapshot: RandbatsSnapshot) -> dict[str, SpeciesStats]:

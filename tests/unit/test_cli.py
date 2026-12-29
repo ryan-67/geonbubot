@@ -32,6 +32,13 @@ def test_help_lists_smoke() -> None:
     assert "probe-replays" in result.stdout
 
 
+@pytest.mark.parametrize("command", ["arena", "eval"])
+def test_local_evaluation_exposes_joint_sets(command: str) -> None:
+    result = runner.invoke(app, [command, "--help"])
+    assert result.exit_code == 0
+    assert "--joint-sets" in _ANSI.sub("", result.stdout)
+
+
 def test_data_commands_document_their_options() -> None:
     replays = runner.invoke(app, ["fetch-replays", "--help"])
     assert replays.exit_code == 0
