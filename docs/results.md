@@ -992,7 +992,9 @@ four-worker pool. There were no ties or unfinished games. Joint sets won
 did not rise. The pre-registered gate was at least 8 extra wins with no
 p95 regression, so `GeonbuPlayer` now samples complete opponent sets by
 default. `--no-joint-sets` restores the previous sampler. The 57-43
-result, Wilson 95% CI 0.472–0.663, is competitive with Foul Play. It is
+result, Wilson 95% CI 0.472–0.663, is competitive with Foul Play. The
+two-proportion comparison with the 48-52 control is p≈0.20, so this is
+not a confirmed improvement over the previous sampler. It is
 not a claim that this build beats Foul Play. That claim waits until a
 second 100-game confirmation on `main` holds above 0.55. Decision times
 are the mean of each game's p50 and p95, because the session stored those

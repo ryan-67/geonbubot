@@ -106,12 +106,13 @@ def play(
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
 ) -> None:
     """Play the learning agent against max-damage on a local server."""
     url = _local_websocket(websocket)
     result = asyncio.run(
         run_match(
-            make_agent=_agent_factory(search_ms, weights, pace_s=1.5),
+            make_agent=_agent_factory(search_ms, weights, pace_s=1.5, joint_sets=joint_sets),
             make_opponent=_baseline_factory(MaxDamagePlayer),
             opponent="max-damage",
             games=games,
@@ -131,6 +132,7 @@ def ladder(
     pause_s: Annotated[float, typer.Option(min=0, max=30)] = 2.0,
     csv: Annotated[Path, typer.Option()] = Path("data/ladder/results.csv"),
     weights: Annotated[Path | None, typer.Option()] = None,
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
 ) -> None:
     """Play one battle at a time. Public ladder needs GEONBUBOT_ALLOW_LADDER=1."""
     net = load_net(weights) if weights is not None and weights.is_file() else None
@@ -141,6 +143,7 @@ def ladder(
             csv_path=csv,
             net=net,
             pause_s=pause_s,
+            joint_sets=joint_sets,
         )
     except (RuntimeError, ValueError, TimeoutError) as exc:
         typer.echo(str(exc), err=True)
