@@ -41,7 +41,7 @@ We re-searched eight selected positions from control losses using the 12 saved w
 
 ## Four priorities
 
-1. **Complete sets (high impact, medium cost).** Implemented behind `joint_sets=True` and local `eval --joint-sets` or `arena --joint-sets`. Replicate on fresh teams before considering a default change.
+1. **Complete sets (high impact, medium cost).** A later 100-game confirmation went 57-43 with joint sets and 48-52 without them, so complete-set sampling is now the live default. `--no-joint-sets` restores the previous sampler.
 2. **Cache immutable lookups (high speedup, low cost).** On game 55 turn 21, bounding caches for normalized IDs and Mega checks at 4,096 entries cut median CPU time to build 12 control states from 718 to 89 ms (three runs each, byte-identical serialization). Validate this offline prototype at game scale before reallocating any time.
 3. **Model uncertain identities (medium impact, medium cost).** Four games accounted for all six live challenger misses. In game 10, every world chose Mega Mewtwo X. Level 69 also fits Y, which appeared and used Calm Mind. Game 62 missed Gengar's Destiny Bond, available with its same-level Mega set. In games 32 and 68 an apparent Wigglytuff showed seven moves and an apparent Liepard used Dark Pulse. Illusion is plausible in both. In control game 31 a confirmed Zoroark's Dark Pulse still appeared in Tropius's evidence after the disguise broke. Test identity-specific histories.
 4. **Evaluate remaining winning lines (high potential, high cost).** On endgames like game 55, estimate which remaining checks can stop a sweep after hazards, priority, recoil, status and recovery PP. Compare predictions to long searches before a separate live screen.

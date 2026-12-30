@@ -64,7 +64,7 @@ class GeonbuPlayer(Player):
         pace_s: float = 0.0,
         record_dir: Path | None = Path("data/games"),
         pool_workers: int | None = None,
-        joint_sets: bool = False,
+        joint_sets: bool = True,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]

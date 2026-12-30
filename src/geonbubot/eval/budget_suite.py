@@ -170,7 +170,7 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             break
     if isinstance(request, dict):
         battle.parse_request(request)
-    battle.replay_log = "\n".join(kept)
+    battle.replay_log = "\n".join(kept)  # type: ignore[attr-defined]
     return battle
 
 
@@ -181,6 +181,9 @@ def search_position(
     *,
     worlds: int,
     world_ms: int,
+    joint_sets: bool = False,
+    seed_turn: bool = False,
+    visit_share: bool = False,
 ) -> tuple[str, float, dict[tuple[str, bool], int]]:
     """Search one position. Returns the move key, seconds, and visit map."""
     battle = rebuild_position(row)
@@ -195,6 +198,9 @@ def search_position(
         pool=pool,
         world_ms=world_ms,
         visits_record=visits,
+        joint_sets=joint_sets,
+        seed_turn=seed_turn,
+        visit_share=visit_share,
     )
     elapsed = time.perf_counter() - started
     visit_map = visits[0] if visits else {}

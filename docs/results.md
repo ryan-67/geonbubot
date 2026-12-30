@@ -973,3 +973,50 @@ turns. Visits/turn averages each game's mean summed root visits per
 recorded decision including replacements. Pooling decisions gives
 1,171,393 vs 1,082,785. The challenger remains opt-in. No public ladder
 games or 200-game readiness gates were run.
+
+## Joint-set confirmation, seed, and budget sweep, 2026-12-30
+
+[Game results in play order](results/joint-sets-confirm.csv)
+
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `c62f33f` control | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 96.0 | 2.445 | 2.967 |
+| `c62f33f` joint sets | Foul Play | 100 | 57 | 43 | 0.570 | 0.472–0.663 | 102.2 | 2.440 | 2.921 |
+
+A single session alternated control then joint sets, then the reverse on
+the next pair, 100 times, one game at a time, against one external Foul
+Play process at `8f541f80` with `--search-time-ms 800 --search-parallelism
+2 --search-threads 1`. Both arms used 12 worlds at 400 ms and the same
+four-worker pool. There were no ties or unfinished games. Joint sets won
+9 more games than the control. The mean of each game's p95 decision time
+did not rise. The pre-registered gate was at least 8 extra wins with no
+p95 regression, so `GeonbuPlayer` now samples complete opponent sets by
+default. `--no-joint-sets` restores the previous sampler. Decision times
+are the mean of each game's p50 and p95, because the session stored those
+per game rather than every decision. No public ladder games were played.
+
+The offline suite of 150 positions compared the live seed
+`battle_tag:key` with `battle_tag:key:turn`, both using joint sets at
+12 × 400 ms. Agreement with the existing majority oracle was 0.713
+without the turn and 0.693 with it. The two seeds chose different moves
+on 5 positions. The live seed stays `battle_tag:key`.
+
+The same suite then scored budget shapes on the joint-set baseline.
+Agreement is with that oracle. Times are wall seconds per position.
+
+| Arm | Agreement | p50 s | p95 s | Mean s |
+| --- | ---: | ---: | ---: | ---: |
+| 12 × 400 ms, score average | 0.720 | 2.175 | 2.689 | 2.146 |
+| 6 × 800 ms, score average | 0.747 | 2.360 | 2.705 | 2.310 |
+| 4 × 800 ms, score average | 0.733 | 1.278 | 1.518 | 1.253 |
+| 8 × 600 ms, score average | 0.733 | 1.960 | 2.146 | 1.905 |
+| 12 × 400 ms, visit share | 0.707 | 2.689 | 3.084 | 2.632 |
+| 6 × 800 ms, visit share | 0.727 | 2.574 | 2.782 | 2.489 |
+| 4 × 800 ms, visit share | 0.713 | 1.410 | 1.554 | 1.374 |
+| 8 × 600 ms, visit share | 0.720 | 2.301 | 2.604 | 2.246 |
+
+Visit share weights each world's root visits by that world's sample
+probability and picks the largest share. On every shape it agreed with
+the oracle less often than the score average. Live search stays at
+12 × 400 ms with the score average. The suite is an offline comparison,
+and this change does not include a live budget A/B.

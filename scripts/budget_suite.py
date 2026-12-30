@@ -41,6 +41,8 @@ def main() -> None:
     parser.add_argument("command", choices=("sample", "oracle", "sweep", "adaptive"))
     parser.add_argument("--records", type=Path, default=Path("/tmp/fp-confirm-100-records"))
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--joint-sets", action="store_true")
+    parser.add_argument("--visit-share", action="store_true")
     args = parser.parse_args()
     if args.command == "sample":
         rows = sample_positions(load_records(args.records), size=SUITE_SIZE, seed=SUITE_SEED)
@@ -51,7 +53,7 @@ def main() -> None:
         _oracle(args.limit)
         return
     if args.command == "sweep":
-        _sweep(args.limit)
+        _sweep(args.limit, joint_sets=args.joint_sets, visit_share=args.visit_share)
         return
     _adaptive(args.limit)
 
@@ -97,7 +99,7 @@ def _oracle(limit: int) -> None:
         pool.close()
 
 
-def _sweep(limit: int) -> None:
+def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -> None:
     rows = load_suite(SUITE)
     if limit:
         rows = rows[:limit]
@@ -111,7 +113,13 @@ def _sweep(limit: int) -> None:
             scored: list[dict[str, str]] = []
             for row in rows:
                 move, elapsed, _visits = search_position(
-                    row, snapshot, pool, worlds=worlds, world_ms=world_ms
+                    row,
+                    snapshot,
+                    pool,
+                    worlds=worlds,
+                    world_ms=world_ms,
+                    joint_sets=joint_sets,
+                    visit_share=visit_share,
                 )
                 times.append(elapsed)
                 scored.append(
@@ -129,7 +137,10 @@ def _sweep(limit: int) -> None:
             print(name, summary[name], flush=True)
     finally:
         pool.close()
-    out = ROOT / "data" / "suite" / "sweep.json"
+    suffix = "-joint" if joint_sets else ""
+    if visit_share:
+        suffix += "-visits"
+    out = ROOT / "data" / "suite" / f"sweep{suffix}.json"
     out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 

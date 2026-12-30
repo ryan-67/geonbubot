@@ -71,3 +71,21 @@ def test_plan_preserves_role_fallback_and_skips_transform(snapshot: RandbatsSnap
     assert all(weight == 1 / 12 and id(active) in draws for _, weight, _, draws in plans)
     active.transformed = True
     assert all(not draws for *_, draws in _world_plans(battle, snapshot, 12, "", joint_sets=True))
+
+
+def test_turn_in_the_sample_seed_changes_the_draw(snapshot: RandbatsSnapshot) -> None:
+    active = SimpleNamespace(species="entei", item="unknown_item", level=77, moves={})
+    battle = SimpleNamespace(
+        opponent_active_pokemon=active,
+        opponent_team={"active": active},
+        battle_tag="seed-turn",
+        turn=3,
+    )
+    first = _world_plans(battle, snapshot, 12, "", joint_sets=True, seed_turn=True)
+    battle.turn = 4
+    second = _world_plans(battle, snapshot, 12, "", joint_sets=True, seed_turn=True)
+    same = _world_plans(battle, snapshot, 12, "", joint_sets=True, seed_turn=False)
+    battle.turn = 3
+    again = _world_plans(battle, snapshot, 12, "", joint_sets=True, seed_turn=False)
+    assert first != second
+    assert same == again
