@@ -991,18 +991,27 @@ four-worker pool. There were no ties or unfinished games. Joint sets won
 9 more games than the control. The mean of each game's p95 decision time
 did not rise. The pre-registered gate was at least 8 extra wins with no
 p95 regression, so `GeonbuPlayer` now samples complete opponent sets by
-default. `--no-joint-sets` restores the previous sampler. Decision times
+default. `--no-joint-sets` restores the previous sampler. The 57-43
+result, Wilson 95% CI 0.472–0.663, is competitive with Foul Play. It is
+not a claim that this build beats Foul Play. That claim waits until a
+second 100-game confirmation on `main` holds above 0.55. Decision times
 are the mean of each game's p50 and p95, because the session stored those
 per game rather than every decision. No public ladder games were played.
 
+The offline comparisons below are provisional. `_oracle` called
+`search_position` without `joint_sets`, so `data/suite/oracle.jsonl` is
+the majority vote of the old sampler. The budget sweep, the seed-turn
+test, and the visit-share result all scored against that oracle.
+
 The offline suite of 150 positions compared the live seed
 `battle_tag:key` with `battle_tag:key:turn`, both using joint sets at
-12 × 400 ms. Agreement with the existing majority oracle was 0.713
-without the turn and 0.693 with it. The two seeds chose different moves
-on 5 positions. The live seed stays `battle_tag:key`.
+12 × 400 ms. Provisional agreement with the non-joint majority oracle
+was 0.713 without the turn and 0.693 with it. The two seeds chose
+different moves on 5 positions. The live seed stays `battle_tag:key`.
 
 The same suite then scored budget shapes on the joint-set baseline.
-Agreement is with that oracle. Times are wall seconds per position.
+Provisional agreement is with that non-joint oracle. Times are wall
+seconds per position.
 
 | Arm | Agreement | p50 s | p95 s | Mean s |
 | --- | ---: | ---: | ---: | ---: |
@@ -1016,7 +1025,7 @@ Agreement is with that oracle. Times are wall seconds per position.
 | 8 × 600 ms, visit share | 0.720 | 2.301 | 2.604 | 2.246 |
 
 Visit share weights each world's root visits by that world's sample
-probability and picks the largest share. On every shape it agreed with
-the oracle less often than the score average. Live search stays at
-12 × 400 ms with the score average. The suite is an offline comparison,
-and this change does not include a live budget A/B.
+probability and picks the largest share. On every shape the provisional
+agreement with the non-joint oracle was lower than the score average.
+Live search stays at 12 × 400 ms with the score average. The suite is an
+offline comparison, and this change does not include a live budget A/B.
