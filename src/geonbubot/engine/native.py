@@ -200,7 +200,11 @@ class WorldPool:
         if not blobs:
             return []
         futures = [self._executor.submit(_search_blob, blob, int(duration_ms)) for blob in blobs]
-        return [_scores_from(future, timeout=8) for future in futures]
+        # A queued world waits behind earlier waves. The timeout has to cover
+        # that wait, or a 4 s world on a full pool is dropped as a failure.
+        waves = max(1, (len(blobs) + self.workers - 1) // self.workers)
+        timeout = max(8.0, waves * (max(1, int(duration_ms)) / 1000.0) + 4.0)
+        return [_scores_from(future, timeout=timeout) for future in futures]
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
@@ -224,6 +228,8 @@ def mcts_pick(
     opponent_record: list[dict[tuple[str, bool], float]] | None = None,
     status_clocks: bool = True,
     joint_sets: bool = False,
+    seed_turn: bool = False,
+    visit_share: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -236,7 +242,9 @@ def mcts_pick(
     import poke_engine
 
     target = 1 if search_ms < 1000 else worlds
-    plans = _world_plans(battle, snapshot, target, implied_item, joint_sets=joint_sets)
+    plans = _world_plans(
+        battle, snapshot, target, implied_item, joint_sets=joint_sets, seed_turn=seed_turn
+    )
     each = (
         max(50, world_ms)
         if pool is not None and search_ms >= 1000
@@ -268,6 +276,7 @@ def mcts_pick(
     totals: dict[tuple[str, bool], float] = {}
     theirs: dict[tuple[str, bool], float] = {}
     visit_totals: dict[tuple[str, bool], int] = {}
+    share_totals: dict[tuple[str, bool], float] = {}
     mass = 0.0
     if pool is not None and len(jobs) > 1:
         blobs: list[str] = []
@@ -283,12 +292,14 @@ def mcts_pick(
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
+                share_totals[key] = share_totals.get(key, 0.0) + weight * count
     else:
         for state, weight in jobs:
             scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, each)
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
+                share_totals[key] = share_totals.get(key, 0.0) + weight * count
     if mass <= 0 or not totals:
         return None
     if record is not None:
@@ -305,6 +316,8 @@ def mcts_pick(
         }
     if prior and 0.0 < prior_weight < 1.0:
         picked = _blend(totals, prior, prior_weight)
+    elif visit_share and share_totals:
+        picked = max(share_totals, key=lambda key: share_totals[key])
     else:
         picked = max(totals, key=lambda key: totals[key])
     return _forced_pass_pick(battle, picked)
@@ -403,6 +416,15 @@ def _expand_worlds(
     return [(role, weight / copies[role], index) for index, (role, weight) in enumerate(raw)]
 
 
+def _sample_seed(battle: object, key: str, seed_turn: bool) -> str:
+    """Seed for one evidence state. The measured live seed omits the turn."""
+    tag = str(getattr(battle, "battle_tag", "") or "")
+    if seed_turn:
+        turn = int(getattr(battle, "turn", 0) or 0)
+        return f"{tag}:{key}:{turn}"
+    return f"{tag}:{key}"
+
+
 def _world_plans(
     battle: object,
     snapshot: RandbatsSnapshot,
@@ -410,6 +432,7 @@ def _world_plans(
     implied_item: str,
     *,
     joint_sets: bool,
+    seed_turn: bool = False,
 ) -> list[tuple[str | None, float, int, dict[int, FullSet]]]:
     """Draw once per revealed opponent, keyed by object for this decision only."""
     active = getattr(battle, "opponent_active_pokemon", None)
@@ -447,7 +470,7 @@ def _world_plans(
                 evidence,
                 level=_positive(getattr(mon, "level", 0), 0),
                 worlds=worlds,
-                seed=f"{getattr(battle, 'battle_tag', '')}:{key}",
+                seed=_sample_seed(battle, key, seed_turn),
             )
             if draws:
                 samples[id(mon)] = draws

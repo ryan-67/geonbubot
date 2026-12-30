@@ -1,0 +1,250 @@
+"""Offline Foul Play positions and the budget-shape harness.
+
+The suite is a random sample of decisions from recent local Foul Play
+games. It is not filtered by the move that was played. The oracle for a
+position is the majority move of three long searches.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import random
+import time
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from poke_env.battle import Battle
+
+from geonbubot.data.sets import RandbatsSnapshot, load_sets
+from geonbubot.engine.native import WorldPool, mcts_pick
+
+SUITE_SEED = 20261229
+SUITE_SIZE = 150
+ORACLE_WORLDS = 24
+ORACLE_WORLD_MS = 4000
+ORACLE_SEEDS = 3
+
+# Named arms. Wall time depends on the worker count; the sweep records it.
+ARMS: dict[str, tuple[int, int]] = {
+    "12x400": (12, 400),
+    "6x800": (6, 800),
+    "4x800": (4, 800),
+    "8x600": (8, 600),
+}
+
+
+def move_key(picked: tuple[str, bool] | None) -> str:
+    """Stable id for a search pick."""
+    if picked is None:
+        return ""
+    move, mega = picked
+    return f"{move}:mega" if mega else move
+
+
+def majority_move(votes: Sequence[str]) -> str:
+    """Most common non-empty vote. Ties keep the first vote's move."""
+    counted = Counter(vote for vote in votes if vote)
+    if not counted:
+        return ""
+    best = max(counted.values())
+    for vote in votes:
+        if vote and counted[vote] == best:
+            return vote
+    return ""
+
+
+def sample_positions(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    size: int = SUITE_SIZE,
+    seed: int = SUITE_SEED,
+) -> list[dict[str, Any]]:
+    """Draw ``size`` decisions uniformly from wins and losses."""
+    pool: list[dict[str, Any]] = []
+    for record in records:
+        decisions = record.get("decisions") or []
+        if not isinstance(decisions, list):
+            continue
+        for index, decision in enumerate(decisions):
+            if not isinstance(decision, dict):
+                continue
+            request = decision.get("request")
+            if not isinstance(request, dict):
+                continue
+            pool.append(
+                {
+                    "battle": str(record.get("battle") or ""),
+                    "won": bool(record.get("won")),
+                    "side": str(record.get("side") or "p1"),
+                    "index": index,
+                    "turn": int(decision.get("turn") or 0),
+                    "action": str(decision.get("action") or ""),
+                    "protocol": str(record.get("protocol") or ""),
+                    "request": request,
+                }
+            )
+    if size > len(pool):
+        raise ValueError(f"need {size} decisions, found {len(pool)}")
+    rng = random.Random(seed)
+    chosen = rng.sample(pool, size)
+    for offset, row in enumerate(chosen):
+        row["id"] = f"p{offset:03d}"
+    return chosen
+
+
+def write_suite(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def load_suite(path: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            payload = json.loads(line)
+            if isinstance(payload, dict):
+                rows.append(payload)
+    return rows
+
+
+def _norm(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _request_active_name(request: object) -> str:
+    if not isinstance(request, dict):
+        return ""
+    side = request.get("side")
+    if not isinstance(side, dict):
+        return ""
+    for mon in side.get("pokemon") or []:
+        if isinstance(mon, dict) and mon.get("active"):
+            return str(mon.get("ident") or "").split(": ", 1)[-1]
+    return ""
+
+
+def rebuild_position(row: Mapping[str, Any]) -> Battle:
+    """Rebuild one suite position from its protocol and request."""
+    protocol = str(row.get("protocol") or "")
+    side = str(row.get("side") or "p1")
+    username = "replay"
+    for line in protocol.splitlines():
+        if line.startswith(f"|player|{side}|"):
+            username = line.split("|")[3]
+            break
+    battle = Battle(
+        "battle-gen6randombattle-suite",
+        username,
+        logging.getLogger("budget-suite"),
+        gen=6,
+    )
+    target = int(row.get("turn") or 0)
+    request = row.get("request")
+    force = isinstance(request, dict) and bool(request.get("forceSwitch"))
+    fainted = _request_active_name(request) if force else ""
+    kept: list[str] = []
+    seen_turn = False
+    for line in protocol.splitlines():
+        if not line.startswith("|"):
+            continue
+        parts = line.split("|")
+        if len(parts) > 1 and parts[1] in {"win", "tie"}:
+            break
+        kept.append(line)
+        battle.parse_message(parts)
+        if len(parts) > 2 and parts[1] == "turn" and parts[2] == str(target):
+            seen_turn = True
+            if not force:
+                break
+            continue
+        if force and seen_turn and len(parts) > 2 and parts[1] == "faint":
+            faint_name = parts[2].split(": ", 1)[-1]
+            if _norm(fainted) and _norm(faint_name) == _norm(fainted):
+                break
+        if force and seen_turn and len(parts) > 2 and parts[1] == "turn":
+            break
+    if isinstance(request, dict):
+        battle.parse_request(request)
+    battle.replay_log = "\n".join(kept)  # type: ignore[attr-defined]
+    return battle
+
+
+def search_position(
+    row: Mapping[str, Any],
+    snapshot: RandbatsSnapshot,
+    pool: WorldPool,
+    *,
+    worlds: int,
+    world_ms: int,
+    joint_sets: bool = False,
+    seed_turn: bool = False,
+    visit_share: bool = False,
+) -> tuple[str, float, dict[tuple[str, bool], int]]:
+    """Search one position. Returns the move key, seconds, and visit map."""
+    battle = rebuild_position(row)
+    visits: list[dict[tuple[str, bool], int]] = []
+    started = time.perf_counter()
+    picked = mcts_pick(
+        battle,
+        snapshot,
+        3000,
+        "",
+        worlds=worlds,
+        pool=pool,
+        world_ms=world_ms,
+        visits_record=visits,
+        joint_sets=joint_sets,
+        seed_turn=seed_turn,
+        visit_share=visit_share,
+    )
+    elapsed = time.perf_counter() - started
+    visit_map = visits[0] if visits else {}
+    return move_key(picked), elapsed, visit_map
+
+
+def visit_lead(visits: Mapping[tuple[str, bool], int]) -> float:
+    """Share of visits on the most-visited action, or 0 when there are none."""
+    total = sum(visits.values())
+    if total <= 0:
+        return 0.0
+    return max(visits.values()) / total
+
+
+def percentile(values: Sequence[float], fraction: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, round((len(ordered) - 1) * fraction)))
+    return ordered[index]
+
+
+def load_records(directory: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for path in sorted(directory.glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(payload, dict):
+            records.append(payload)
+    return records
+
+
+def agreement(rows: Iterable[Mapping[str, Any]], arm: str) -> float:
+    matched = 0
+    total = 0
+    for row in rows:
+        oracle = str(row.get("oracle") or "")
+        choice = str(row.get(arm) or "")
+        if not oracle:
+            continue
+        total += 1
+        if choice == oracle:
+            matched += 1
+    return matched / total if total else 0.0
+
+
+def default_snapshot() -> RandbatsSnapshot:
+    return load_sets()

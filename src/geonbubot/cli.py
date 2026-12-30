@@ -158,7 +158,7 @@ def arena(
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
-    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = False,
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
 ) -> None:
     """Run the local arena. Same matchups as eval."""
     evaluate(
@@ -178,7 +178,7 @@ def evaluate(
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
-    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = False,
+    joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
     url = _local_websocket(websocket)
@@ -487,7 +487,7 @@ def _agent_factory(
     search_ms: int,
     weights: Path | None,
     pace_s: float = 0.0,
-    joint_sets: bool = False,
+    joint_sets: bool = True,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
