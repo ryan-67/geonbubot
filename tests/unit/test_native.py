@@ -1559,3 +1559,41 @@ def test_unseen_team_conditions_on_a_revealed_stone_holder() -> None:
                 == {m.id for m in bench.moves if m.id != "none"}
                 for s in snapshot.full[bench.id]
             )
+
+
+def test_sampled_visits_select_policy_but_preserve_value_records() -> None:
+    from geonbubot.engine.native import mcts_pick
+
+    a, b = ("tackle", False), ("blissey", False)
+
+    class Pool:
+        def search(self, blobs: list[str], ms: int):
+            assert len(blobs) == 2
+            return [
+                ({a: 0.8, b: 0.3}, {}, {a: 10, b: 90}, {}),
+                ({a: 0.7, b: 0.4}, {}, {a: 2, b: 8}, {}),
+            ]
+
+    battle = _battle()
+    battle.active_pokemon.current_hp = 100
+    battle.active_pokemon.fainted = False
+    snapshot = load_sets()
+    battle.opponent_active_pokemon.level = snapshot.full["golem"][0].level
+    record = []
+    visits = []
+    assert mcts_pick(battle, snapshot, 3000, worlds=2, pool=Pool(), sample_teams=True) == a
+    assert (
+        mcts_pick(
+            battle,
+            snapshot,
+            3000,
+            worlds=2,
+            pool=Pool(),
+            sampled_visits=True,
+            record=record,
+            visits_record=visits,
+        )
+        == b
+    )
+    assert record[0][a] == pytest.approx(0.75)
+    assert visits == [{a: 12, b: 98}]

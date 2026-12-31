@@ -24,6 +24,7 @@ from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.native import (
     WorldPool,
     _accumulate,
+    _complete_samples,
     _parse_turn,
     _penalize_passive,
     _pokedex_bases,
@@ -31,6 +32,7 @@ from geonbubot.engine.native import (
     _search_one,
     _state,
     _world_plans,
+    weighted_visit_shares,
 )
 
 _PROTECT_MOVES = frozenset({"protect", "detect", "kingsshield", "spikyshield"})
@@ -274,6 +276,7 @@ def world_search(
     constrain_opponent: str | None = None,
     joint_sets: bool = False,
     sample_teams: bool = False,
+    sampled_visits: bool = False,
 ) -> tuple[
     dict[tuple[str, bool], float],
     list[dict[str, object]],
@@ -287,6 +290,7 @@ def world_search(
     """
     import poke_engine
 
+    sample_teams = sample_teams or sampled_visits
     target = max(1, worlds)
     plans = _world_plans(
         battle, snapshot, target, implied_item, joint_sets=joint_sets or sample_teams
@@ -353,6 +357,13 @@ def world_search(
         totals = {key: value / mass for key, value in totals.items()}
         theirs = {key: value / mass for key, value in theirs.items()}
     totals = _penalize_passive(totals, theirs)
+    if sampled_visits and plans and _complete_samples(battle, snapshot, plans[0][3]):
+        totals = (
+            weighted_visit_shares(
+                [(weight, visits) for scores, _, visits, _, weight in scored if scores]
+            )
+            or totals
+        )
     return totals, per_world, theirs, visit_totals
 
 

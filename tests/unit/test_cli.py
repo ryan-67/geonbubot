@@ -41,6 +41,7 @@ def test_local_evaluation_exposes_joint_sets(command: str) -> None:
     assert "--no-joint-sets" in text
     if command in {"arena", "eval"}:
         assert "--sample-teams" in text
+        assert "--sampled-visits" in text
 
 
 def test_data_commands_document_their_options() -> None:

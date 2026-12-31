@@ -165,6 +165,9 @@ def arena(
     sample_teams: Annotated[
         bool, typer.Option(help="Sample unseen teammates and complete sets.")
     ] = False,
+    sampled_visits: Annotated[
+        bool, typer.Option(help="Mix root visit shares over sampled teams.")
+    ] = False,
 ) -> None:
     """Run the local arena. Same matchups as eval."""
     evaluate(
@@ -175,6 +178,7 @@ def arena(
         output=output,
         joint_sets=joint_sets,
         sample_teams=sample_teams,
+        sampled_visits=sampled_visits,
     )
 
 
@@ -188,6 +192,9 @@ def evaluate(
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
     sample_teams: Annotated[
         bool, typer.Option(help="Sample unseen teammates and complete sets.")
+    ] = False,
+    sampled_visits: Annotated[
+        bool, typer.Option(help="Mix root visit shares over sampled teams.")
     ] = False,
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
@@ -204,7 +211,11 @@ def evaluate(
             asyncio.run(
                 run_match(
                     make_agent=_agent_factory(
-                        search_ms, weights, joint_sets=joint_sets, sample_teams=sample_teams
+                        search_ms,
+                        weights,
+                        joint_sets=joint_sets,
+                        sample_teams=sample_teams,
+                        sampled_visits=sampled_visits,
                     ),
                     make_opponent=_baseline_factory(cls),
                     opponent=name,
@@ -215,7 +226,9 @@ def evaluate(
             )
         )
     text = format_results_markdown(results, search_ms=search_ms)
-    if sample_teams:
+    if sampled_visits:
+        text += "\nSampled teams with probability-weighted root visit shares.\n"
+    elif sample_teams:
         text += "\nComplete opponent team sampling enabled.\n"
     elif joint_sets:
         text += "\nComplete opponent set sampling enabled.\n"
@@ -503,6 +516,7 @@ def _agent_factory(
     pace_s: float = 0.0,
     joint_sets: bool = True,
     sample_teams: bool = False,
+    sampled_visits: bool = False,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
@@ -518,6 +532,7 @@ def _agent_factory(
             pace_s=pace_s,
             joint_sets=joint_sets,
             sample_teams=sample_teams,
+            sampled_visits=sampled_visits,
         )
 
     return factory
