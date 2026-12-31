@@ -30,6 +30,7 @@ from geonbubot.engine.native import (
     _protect_count,
     _search_one,
     _state,
+    _with_identities,
     _world_plans,
 )
 
@@ -274,6 +275,7 @@ def world_search(
     constrain_opponent: str | None = None,
     joint_sets: bool = False,
     sample_teams: bool = False,
+    identity_evidence: bool = False,
 ) -> tuple[
     dict[tuple[str, bool], float],
     list[dict[str, object]],
@@ -287,9 +289,16 @@ def world_search(
     """
     import poke_engine
 
+    if identity_evidence:
+        battle = _with_identities(battle, snapshot)
     target = max(1, worlds)
     plans = _world_plans(
-        battle, snapshot, target, implied_item, joint_sets=joint_sets or sample_teams
+        battle,
+        snapshot,
+        target,
+        implied_item,
+        joint_sets=joint_sets or sample_teams,
+        identity_evidence=identity_evidence,
     )
     parsed = _parse_turn(battle)
     jobs: list[tuple[object, float]] = []

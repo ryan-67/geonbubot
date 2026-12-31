@@ -1559,3 +1559,30 @@ def test_unseen_team_conditions_on_a_revealed_stone_holder() -> None:
                 == {m.id for m in bench.moves if m.id != "none"}
                 for s in snapshot.full[bench.id]
             )
+
+
+def test_shedinja_and_equal_level_megas_are_serialized() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _world_plans
+
+    battle = _battle()
+    foe = battle.opponent_active_pokemon
+    foe.species, foe.item, foe.level, foe.moves = "mewtwo", "unknown_item", 69, {}
+    foe.types = ("psychic",)
+    bug = _mon("shedinja", 100, ("bug", "ghost"), ("swordsdance", "xscissor"))
+    bug.level = 95
+    bug.current_hp_fraction = 1.0
+    battle.opponent_team["bug"] = bug
+    snapshot = load_sets()
+    stones = set()
+    for role, _, salt, s in _world_plans(
+        battle, snapshot, 4, "", joint_sets=True, identity_evidence=True
+    ):
+        state = _state(poke_engine, battle, snapshot, "", role, salt, sampled=s, sample_teams=True)
+        active, shed = state.side_two.pokemon[:2]
+        stones.add(active.item)
+        assert (shed.hp, shed.maxhp) == (1, 1)
+        assert active.id == "mewtwo" and active.level == 69
+        assert ("calmmind" in {m.id for m in active.moves}) == (active.item == "mewtwonitey")
+    assert stones == {"mewtwonitex", "mewtwonitey"}

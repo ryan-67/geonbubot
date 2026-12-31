@@ -65,6 +65,9 @@ class SixStats:
 
 def gen6_stat(base: int, level: int, iv: int, ev: int, *, hp: bool) -> int:
     """Gen 6 stat. HP adds the level and 10. Every other stat adds 5."""
+    if hp and base == 1:
+        # Shedinja is the only Gen 6 species with base HP 1.
+        return 1
     inner = math.floor((2 * base + iv + math.floor(ev / 4)) * level / 100)
     if hp:
         return inner + level + 10

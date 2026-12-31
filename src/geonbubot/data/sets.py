@@ -67,6 +67,7 @@ class FullSet:
     moves: tuple[str, ...]
     role: str
     count: int
+    species: str = ""
 
 
 @dataclass(frozen=True)
@@ -246,7 +247,7 @@ def parse_full_sets(
                 raise SetDataError(f"No compatible role for a full set of {key}.")
             if len(set(moves)) != len(moves):
                 raise SetDataError(f"Duplicate move in a full set of {key}.")
-            options.append(FullSet(mon.level, item, ability, tuple(moves), role, count))
+            options.append(FullSet(mon.level, item, ability, tuple(moves), role, count, key))
         result[key] = tuple(options)
     return result
 
