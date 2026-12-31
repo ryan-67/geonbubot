@@ -137,8 +137,9 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
         if line.startswith(f"|player|{side}|"):
             username = line.split("|")[3]
             break
+    tag = str(row.get("battle") or "").strip() or "battle-gen6randombattle-suite"
     battle = Battle(
-        "battle-gen6randombattle-suite",
+        tag,
         username,
         logging.getLogger("budget-suite"),
         gen=6,
@@ -149,11 +150,24 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
     fainted = _request_active_name(request) if force else ""
     kept: list[str] = []
     seen_turn = False
+    seen_faint = False
     for line in protocol.splitlines():
         if not line.startswith("|"):
             continue
         parts = line.split("|")
         if len(parts) > 1 and parts[1] in {"win", "tie"}:
+            break
+        # A forced replacement is answered by a switch with no [from] tag.
+        # Public pivots such as Volt Switch stay in the log. Stop before the
+        # replacement so the recorded request is the decision being rebuilt.
+        if (
+            force
+            and seen_turn
+            and seen_faint
+            and len(parts) > 1
+            and parts[1] == "switch"
+            and "[from]" not in line
+        ):
             break
         kept.append(line)
         battle.parse_message(parts)
@@ -165,7 +179,7 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
         if force and seen_turn and len(parts) > 2 and parts[1] == "faint":
             faint_name = parts[2].split(": ", 1)[-1]
             if _norm(fainted) and _norm(faint_name) == _norm(fainted):
-                break
+                seen_faint = True
         if force and seen_turn and len(parts) > 2 and parts[1] == "turn":
             break
     if isinstance(request, dict):

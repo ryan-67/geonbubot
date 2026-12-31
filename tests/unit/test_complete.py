@@ -73,6 +73,32 @@ def test_plan_preserves_role_fallback_and_skips_transform(snapshot: RandbatsSnap
     assert all(not draws for *_, draws in _world_plans(battle, snapshot, 12, "", joint_sets=True))
 
 
+def test_missing_full_sets_fall_back_to_roles(snapshot: RandbatsSnapshot) -> None:
+    active = SimpleNamespace(species="entei", item="unknown_item", level=77, moves={})
+    battle = SimpleNamespace(opponent_active_pokemon=active, opponent_team={"active": active})
+    fallback = _world_plans(battle, replace(snapshot, full={}), 12, "", joint_sets=True)
+    roles = _world_plans(battle, snapshot, 12, "", joint_sets=False)
+    assert fallback == roles
+    assert all(not draws for *_, draws in fallback)
+
+
+def test_fainted_opponents_are_not_sampled(snapshot: RandbatsSnapshot) -> None:
+    active = SimpleNamespace(
+        species="entei", item="unknown_item", level=77, moves={}, fainted=False, transformed=False
+    )
+    fainted = SimpleNamespace(
+        species="raikou", item="unknown_item", level=77, moves={}, fainted=True, transformed=False
+    )
+    battle = SimpleNamespace(
+        opponent_active_pokemon=active,
+        opponent_team={"active": active, "bench": fainted},
+        battle_tag="fainted-skip",
+    )
+    plans = _world_plans(battle, snapshot, 12, "", joint_sets=True)
+    assert plans
+    assert all(id(active) in draws and id(fainted) not in draws for *_, draws in plans)
+
+
 def test_turn_in_the_sample_seed_changes_the_draw(snapshot: RandbatsSnapshot) -> None:
     active = SimpleNamespace(species="entei", item="unknown_item", level=77, moves={})
     battle = SimpleNamespace(

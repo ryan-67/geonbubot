@@ -34,6 +34,7 @@ from geonbubot.eval.budget_suite import (
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "data" / "suite" / "positions.jsonl"
 ORACLE = ROOT / "data" / "suite" / "oracle.jsonl"
+ORACLE_JOINT = ROOT / "data" / "suite" / "oracle-joint.jsonl"
 
 
 def main() -> None:
@@ -50,7 +51,7 @@ def main() -> None:
         print(f"wrote {len(rows)} positions to {SUITE}")
         return
     if args.command == "oracle":
-        _oracle(args.limit)
+        _oracle(args.limit, joint_sets=args.joint_sets)
         return
     if args.command == "sweep":
         _sweep(args.limit, joint_sets=args.joint_sets, visit_share=args.visit_share)
@@ -58,15 +59,16 @@ def main() -> None:
     _adaptive(args.limit)
 
 
-def _oracle(limit: int) -> None:
+def _oracle(limit: int, *, joint_sets: bool = False) -> None:
     rows = load_suite(SUITE)
     if limit:
         rows = rows[:limit]
-    done = _load_done(ORACLE)
+    path = ORACLE_JOINT if joint_sets else ORACLE
+    done = _load_done(path)
     snapshot = default_snapshot()
     pool = WorldPool()
     try:
-        with ORACLE.open("a", encoding="utf-8") as handle:
+        with path.open("a", encoding="utf-8") as handle:
             for index, row in enumerate(rows, start=1):
                 if row["id"] in done:
                     continue
@@ -79,6 +81,7 @@ def _oracle(limit: int) -> None:
                         pool,
                         worlds=ORACLE_WORLDS,
                         world_ms=ORACLE_WORLD_MS,
+                        joint_sets=joint_sets,
                     )
                     votes.append(move)
                     seconds += elapsed
@@ -87,6 +90,7 @@ def _oracle(limit: int) -> None:
                     "votes": votes,
                     "oracle": majority_move(votes),
                     "seconds": round(seconds, 3),
+                    "joint_sets": joint_sets,
                 }
                 handle.write(json.dumps(payload, sort_keys=True) + "\n")
                 handle.flush()
@@ -103,7 +107,8 @@ def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -
     rows = load_suite(SUITE)
     if limit:
         rows = rows[:limit]
-    oracle = {item["id"]: item for item in _load_done_rows(ORACLE)}
+    oracle_path = ORACLE_JOINT if joint_sets else ORACLE
+    oracle = {item["id"]: item for item in _load_done_rows(oracle_path)}
     snapshot = default_snapshot()
     pool = WorldPool()
     summary: dict[str, object] = {}
@@ -137,7 +142,7 @@ def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -
             print(name, summary[name], flush=True)
     finally:
         pool.close()
-    suffix = "-joint" if joint_sets else ""
+    suffix = "-joint-oracle" if joint_sets else ""
     if visit_share:
         suffix += "-visits"
     out = ROOT / "data" / "suite" / f"sweep{suffix}.json"

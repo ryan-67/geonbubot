@@ -51,6 +51,7 @@ def play_ladder(
     search_ms: int = 3000,
     net: LoadedNet | None = None,
     pause_s: float = 2.0,
+    joint_sets: bool = True,
 ) -> LadderSummary:
     """Play ``games`` one at a time and append hashed results to ``csv_path``."""
     if games < 1:
@@ -70,6 +71,7 @@ def play_ladder(
             search_ms=search_ms,
             net=net,
             pause_s=pause_s,
+            joint_sets=joint_sets,
         )
     )
 
@@ -84,6 +86,7 @@ async def _play(
     search_ms: int,
     net: LoadedNet | None,
     pause_s: float,
+    joint_sets: bool,
 ) -> LadderSummary:
     logging.getLogger("poke-env").setLevel(logging.WARNING)
     local = _is_local(websocket_url)
@@ -103,6 +106,7 @@ async def _play(
         net=net,
         pace_s=1.5,
         log_level=logging.WARNING,
+        joint_sets=joint_sets,
     )
     opponent: MaxDamagePlayer | None = None
     wins = losses = ties = 0
