@@ -7,6 +7,7 @@ from pathlib import Path
 from geonbubot.eval.budget_suite import (
     load_suite,
     majority_move,
+    position_fingerprint,
     rebuild_position,
     sample_positions,
     visit_lead,
@@ -70,6 +71,23 @@ def test_forced_switch_replay_keeps_events_before_the_replacement() -> None:
 
     recoil = rebuild_position(rows["p083"])
     assert recoil.opponent_active_pokemon is not None
-    assert recoil.opponent_active_pokemon.fainted
     assert "|faint|p2a: Darkrai" in recoil.replay_log
     assert "|switch|p1a: Electivire|Electivire, L84, M|263/263" not in recoil.replay_log
+
+
+def test_opponent_switch_without_from_does_not_end_the_replay() -> None:
+    rows = {item["id"]: item for item in load_suite(SUITE)}
+    # p083's opponent replacement has no [from] tag. It is not our choice.
+    battle = rebuild_position(rows["p083"])
+    assert "|switch|p2a: Accelgor|Accelgor, L89, F|100/100" in battle.replay_log
+    assert battle.opponent_active_pokemon is not None
+    assert battle.opponent_active_pokemon.species == "accelgor"
+    assert "|switch|p1a: Electivire|Electivire, L84, M|263/263" not in battle.replay_log
+
+
+def test_stale_oracle_fingerprint_is_not_current() -> None:
+    row = next(item for item in load_suite(SUITE) if item["id"] == "p083")
+    current = position_fingerprint(row, joint_sets=True)
+    stale = {"id": "p083", "oracle": "electivire", "fingerprint": "before-replay-fix"}
+    assert stale["fingerprint"] != current
+    assert position_fingerprint(row, joint_sets=False) != current

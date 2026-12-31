@@ -26,6 +26,7 @@ from geonbubot.eval.budget_suite import (
     load_suite,
     majority_move,
     percentile,
+    position_fingerprint,
     sample_positions,
     search_position,
     write_suite,
@@ -64,7 +65,18 @@ def _oracle(limit: int, *, joint_sets: bool = False) -> None:
     if limit:
         rows = rows[:limit]
     path = ORACLE_JOINT if joint_sets else ORACLE
-    done = _load_done(path)
+    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in rows}
+    kept = [
+        item
+        for item in _load_done_rows(path)
+        if str(item.get("id") or "") in expected
+        and item.get("fingerprint") == expected[str(item.get("id") or "")]
+    ]
+    path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in kept),
+        encoding="utf-8",
+    )
+    done = {str(item.get("id") or "") for item in kept}
     snapshot = default_snapshot()
     pool = WorldPool()
     try:
@@ -91,6 +103,7 @@ def _oracle(limit: int, *, joint_sets: bool = False) -> None:
                     "oracle": majority_move(votes),
                     "seconds": round(seconds, 3),
                     "joint_sets": joint_sets,
+                    "fingerprint": expected[str(row["id"])],
                 }
                 handle.write(json.dumps(payload, sort_keys=True) + "\n")
                 handle.flush()
@@ -108,7 +121,20 @@ def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -
     if limit:
         rows = rows[:limit]
     oracle_path = ORACLE_JOINT if joint_sets else ORACLE
-    oracle = {item["id"]: item for item in _load_done_rows(oracle_path)}
+    oracle_rows = _load_done_rows(oracle_path)
+    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in rows}
+    fresh = {
+        str(item.get("id") or ""): item
+        for item in oracle_rows
+        if str(item.get("id") or "") in expected
+        and item.get("fingerprint") == expected[str(item.get("id") or "")]
+    }
+    if any(str(row["id"]) not in fresh for row in rows):
+        raise SystemExit(
+            f"{oracle_path.name} has no current fingerprint for every position; "
+            "rerun the oracle command before scoring"
+        )
+    oracle = fresh
     snapshot = default_snapshot()
     pool = WorldPool()
     summary: dict[str, object] = {}

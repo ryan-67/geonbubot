@@ -241,7 +241,6 @@ def _player(websocket_url: str, record_dir: Path, opponent: str, workers: int) -
         record_dir=record_dir,
         pool_workers=workers,
     )
-    player.world_ms = 400
-    player.search_worlds = 12
+    # Live search is 4 worlds at 800 ms. Leave 12x400 only when a caller asks.
     player.record_opponent = opponent
     return player

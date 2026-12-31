@@ -7,6 +7,7 @@ position is the majority move of three long searches.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -157,15 +158,16 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
         parts = line.split("|")
         if len(parts) > 1 and parts[1] in {"win", "tie"}:
             break
-        # A forced replacement is answered by a switch with no [from] tag.
-        # Public pivots such as Volt Switch stay in the log. Stop before the
-        # replacement so the recorded request is the decision being rebuilt.
+        # Stop only at our replacement. An opponent switch after our faint,
+        # including one with no [from] tag, is still public information for
+        # this request. Our own pivot switches carry [from] and stay in the log.
         if (
             force
             and seen_turn
             and seen_faint
-            and len(parts) > 1
+            and len(parts) > 2
             and parts[1] == "switch"
+            and parts[2].startswith(side)
             and "[from]" not in line
         ):
             break
@@ -186,6 +188,19 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
         battle.parse_request(request)
     battle.replay_log = "\n".join(kept)  # type: ignore[attr-defined]
     return battle
+
+
+def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:
+    """Hash the rebuilt public state and the sampler mode used for an oracle row."""
+    battle = rebuild_position(row)
+    payload = {
+        "joint_sets": joint_sets,
+        "battle_tag": battle.battle_tag,
+        "replay_log": getattr(battle, "replay_log", ""),
+        "request": row.get("request"),
+    }
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def search_position(

@@ -1,150 +1,150 @@
-{"id": "p000", "joint_sets": true, "oracle": "headsmash", "seconds": 98.765, "votes": ["headsmash", "headsmash", "headsmash"]}
-{"id": "p001", "joint_sets": true, "oracle": "heavyslam", "seconds": 93.187, "votes": ["heavyslam", "heavyslam", "heavyslam"]}
-{"id": "p002", "joint_sets": true, "oracle": "thunderwave", "seconds": 96.363, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
-{"id": "p003", "joint_sets": true, "oracle": "airslash", "seconds": 95.535, "votes": ["airslash", "airslash", "airslash"]}
-{"id": "p004", "joint_sets": true, "oracle": "phione", "seconds": 92.517, "votes": ["phione", "phione", "phione"]}
-{"id": "p005", "joint_sets": true, "oracle": "superpower", "seconds": 96.215, "votes": ["superpower", "superpower", "superpower"]}
-{"id": "p006", "joint_sets": true, "oracle": "acrobatics", "seconds": 94.382, "votes": ["acrobatics", "acrobatics", "acrobatics"]}
-{"id": "p007", "joint_sets": true, "oracle": "moonblast", "seconds": 96.656, "votes": ["moonblast", "moonblast", "moonblast"]}
-{"id": "p008", "joint_sets": true, "oracle": "focusblast", "seconds": 96.149, "votes": ["focusblast", "focusblast", "focusblast"]}
-{"id": "p009", "joint_sets": true, "oracle": "facade", "seconds": 97.933, "votes": ["facade", "facade", "facade"]}
-{"id": "p010", "joint_sets": true, "oracle": "shiftry", "seconds": 100.673, "votes": ["shiftry", "shiftry", "shiftry"]}
-{"id": "p011", "joint_sets": true, "oracle": "forretress", "seconds": 108.25, "votes": ["forretress", "forretress", "forretress"]}
-{"id": "p012", "joint_sets": true, "oracle": "calmmind", "seconds": 101.151, "votes": ["calmmind", "calmmind", "calmmind"]}
-{"id": "p013", "joint_sets": true, "oracle": "protect", "seconds": 101.313, "votes": ["protect", "protect", "protect"]}
-{"id": "p014", "joint_sets": true, "oracle": "foulplay", "seconds": 97.996, "votes": ["foulplay", "foulplay", "foulplay"]}
-{"id": "p015", "joint_sets": true, "oracle": "moonblast", "seconds": 97.731, "votes": ["moonblast", "moonblast", "moonblast"]}
-{"id": "p016", "joint_sets": true, "oracle": "protect", "seconds": 99.577, "votes": ["protect", "protect", "protect"]}
-{"id": "p017", "joint_sets": true, "oracle": "knockoff", "seconds": 99.558, "votes": ["knockoff", "knockoff", "knockoff"]}
-{"id": "p018", "joint_sets": true, "oracle": "jumpluff", "seconds": 98.271, "votes": ["jumpluff", "jumpluff", "jumpluff"]}
-{"id": "p019", "joint_sets": true, "oracle": "shadowclaw", "seconds": 99.734, "votes": ["shadowclaw", "shadowclaw", "shadowclaw"]}
-{"id": "p020", "joint_sets": true, "oracle": "genesect", "seconds": 108.199, "votes": ["genesect", "genesect", "genesect"]}
-{"id": "p021", "joint_sets": true, "oracle": "suckerpunch", "seconds": 98.569, "votes": ["suckerpunch", "suckerpunch", "suckerpunch"]}
-{"id": "p022", "joint_sets": true, "oracle": "keldeoresolute", "seconds": 98.068, "votes": ["keldeoresolute", "keldeoresolute", "keldeoresolute"]}
-{"id": "p023", "joint_sets": true, "oracle": "psychic", "seconds": 100.38, "votes": ["psychic", "psychic", "psychic"]}
-{"id": "p024", "joint_sets": true, "oracle": "aquajet", "seconds": 87.222, "votes": ["aquajet", "aquajet", "aquajet"]}
-{"id": "p025", "joint_sets": true, "oracle": "pachirisu", "seconds": 95.184, "votes": ["pachirisu", "pachirisu", "pachirisu"]}
-{"id": "p026", "joint_sets": true, "oracle": "overheat", "seconds": 91.284, "votes": ["overheat", "overheat", "overheat"]}
-{"id": "p027", "joint_sets": true, "oracle": "waterfall", "seconds": 97.514, "votes": ["waterfall", "waterfall", "waterfall"]}
-{"id": "p028", "joint_sets": true, "oracle": "psychoboost", "seconds": 97.334, "votes": ["psychoboost", "psychoboost", "psychoboost"]}
-{"id": "p029", "joint_sets": true, "oracle": "uturn", "seconds": 96.842, "votes": ["uturn", "uturn", "uturn"]}
-{"id": "p030", "joint_sets": true, "oracle": "return", "seconds": 111.201, "votes": ["return", "return", "return"]}
-{"id": "p031", "joint_sets": true, "oracle": "avalanche", "seconds": 99.11, "votes": ["avalanche", "avalanche", "avalanche"]}
-{"id": "p032", "joint_sets": true, "oracle": "surf", "seconds": 87.388, "votes": ["surf", "surf", "surf"]}
-{"id": "p033", "joint_sets": true, "oracle": "playrough", "seconds": 99.954, "votes": ["playrough", "playrough", "playrough"]}
-{"id": "p034", "joint_sets": true, "oracle": "airslash", "seconds": 103.316, "votes": ["toxic", "airslash", "airslash"]}
-{"id": "p035", "joint_sets": true, "oracle": "volttackle", "seconds": 97.66, "votes": ["volttackle", "volttackle", "volttackle"]}
-{"id": "p036", "joint_sets": true, "oracle": "icebeam", "seconds": 97.025, "votes": ["icebeam", "icebeam", "icebeam"]}
-{"id": "p037", "joint_sets": true, "oracle": "stoneedge", "seconds": 98.883, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
-{"id": "p038", "joint_sets": true, "oracle": "facade", "seconds": 97.823, "votes": ["facade", "facade", "facade"]}
-{"id": "p039", "joint_sets": true, "oracle": "cryogonal", "seconds": 117.577, "votes": ["cryogonal", "cryogonal", "cryogonal"]}
-{"id": "p040", "joint_sets": true, "oracle": "hypervoice", "seconds": 101.088, "votes": ["hypervoice", "hypervoice", "hypervoice"]}
-{"id": "p041", "joint_sets": true, "oracle": "earthquake", "seconds": 63.857, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"id": "p042", "joint_sets": true, "oracle": "curse", "seconds": 99.225, "votes": ["curse", "curse", "curse"]}
-{"id": "p043", "joint_sets": true, "oracle": "stoneedge", "seconds": 96.797, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
-{"id": "p044", "joint_sets": true, "oracle": "willowisp", "seconds": 96.522, "votes": ["willowisp", "willowisp", "willowisp"]}
-{"id": "p045", "joint_sets": true, "oracle": "icepunch", "seconds": 98.375, "votes": ["icepunch", "icepunch", "icepunch"]}
-{"id": "p046", "joint_sets": true, "oracle": "venomoth", "seconds": 97.741, "votes": ["venomoth", "venomoth", "venomoth"]}
-{"id": "p047", "joint_sets": true, "oracle": "earthquake", "seconds": 97.023, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"id": "p048", "joint_sets": true, "oracle": "scald", "seconds": 109.314, "votes": ["scald", "scald", "scald"]}
-{"id": "p049", "joint_sets": true, "oracle": "psychic", "seconds": 91.742, "votes": ["psychic", "psychic", "psychic"]}
-{"id": "p050", "joint_sets": true, "oracle": "terrakion", "seconds": 10.268, "votes": ["terrakion", "terrakion", "terrakion"]}
-{"id": "p051", "joint_sets": true, "oracle": "airslash", "seconds": 103.044, "votes": ["airslash", "airslash", "airslash"]}
-{"id": "p052", "joint_sets": true, "oracle": "toxic", "seconds": 99.336, "votes": ["toxic", "toxic", "toxic"]}
-{"id": "p053", "joint_sets": true, "oracle": "avalugg", "seconds": 97.243, "votes": ["avalugg", "avalugg", "avalugg"]}
-{"id": "p054", "joint_sets": true, "oracle": "octillery", "seconds": 96.602, "votes": ["octillery", "octillery", "octillery"]}
-{"id": "p055", "joint_sets": true, "oracle": "scald", "seconds": 98.191, "votes": ["scald", "scald", "scald"]}
-{"id": "p056", "joint_sets": true, "oracle": "protect", "seconds": 94.483, "votes": ["protect", "protect", "protect"]}
-{"id": "p057", "joint_sets": true, "oracle": "qwilfish", "seconds": 96.754, "votes": ["qwilfish", "qwilfish", "qwilfish"]}
-{"id": "p058", "joint_sets": true, "oracle": "quiverdance", "seconds": 98.812, "votes": ["quiverdance", "quiverdance", "quiverdance"]}
-{"id": "p059", "joint_sets": true, "oracle": "pidgeot", "seconds": 6.947, "votes": ["pidgeot", "pidgeot", "pidgeot"]}
-{"id": "p060", "joint_sets": true, "oracle": "scald", "seconds": 113.927, "votes": ["scald", "scald", "scald"]}
-{"id": "p061", "joint_sets": true, "oracle": "recover", "seconds": 100.595, "votes": ["recover", "recover", "recover"]}
-{"id": "p062", "joint_sets": true, "oracle": "surf", "seconds": 99.67, "votes": ["superfang", "surf", "surf"]}
-{"id": "p063", "joint_sets": true, "oracle": "stealthrock", "seconds": 100.936, "votes": ["stealthrock", "stealthrock", "stealthrock"]}
-{"id": "p064", "joint_sets": true, "oracle": "milotic", "seconds": 100.447, "votes": ["milotic", "milotic", "milotic"]}
-{"id": "p065", "joint_sets": true, "oracle": "recover", "seconds": 98.692, "votes": ["recover", "recover", "recover"]}
-{"id": "p066", "joint_sets": true, "oracle": "knockoff", "seconds": 96.231, "votes": ["knockoff", "knockoff", "knockoff"]}
-{"id": "p067", "joint_sets": true, "oracle": "megahorn", "seconds": 101.119, "votes": ["megahorn", "megahorn", "megahorn"]}
-{"id": "p068", "joint_sets": true, "oracle": "recover", "seconds": 99.466, "votes": ["recover", "recover", "recover"]}
-{"id": "p069", "joint_sets": true, "oracle": "blissey", "seconds": 90.892, "votes": ["blissey", "blissey", "blissey"]}
-{"id": "p070", "joint_sets": true, "oracle": "scald", "seconds": 98.919, "votes": ["scald", "scald", "scald"]}
-{"id": "p071", "joint_sets": true, "oracle": "originpulse", "seconds": 5.948, "votes": ["originpulse", "originpulse", "originpulse"]}
-{"id": "p072", "joint_sets": true, "oracle": "bravebird", "seconds": 89.173, "votes": ["bravebird", "bravebird", "bravebird"]}
-{"id": "p073", "joint_sets": true, "oracle": "shadowball", "seconds": 98.319, "votes": ["shadowball", "shadowball", "shadowball"]}
-{"id": "p074", "joint_sets": true, "oracle": "psyshock", "seconds": 96.691, "votes": ["psyshock", "psyshock", "psyshock"]}
-{"id": "p075", "joint_sets": true, "oracle": "icebeam", "seconds": 43.375, "votes": ["icebeam", "icebeam", "icebeam"]}
-{"id": "p076", "joint_sets": true, "oracle": "roost", "seconds": 97.715, "votes": ["roost", "roost", "roost"]}
-{"id": "p077", "joint_sets": true, "oracle": "recover", "seconds": 84.1, "votes": ["recover", "recover", "recover"]}
-{"id": "p078", "joint_sets": true, "oracle": "recover", "seconds": 100.703, "votes": ["recover", "recover", "recover"]}
-{"id": "p079", "joint_sets": true, "oracle": "return", "seconds": 100.824, "votes": ["return", "return", "return"]}
-{"id": "p080", "joint_sets": true, "oracle": "steameruption", "seconds": 111.476, "votes": ["steameruption", "steameruption", "steameruption"]}
-{"id": "p081", "joint_sets": true, "oracle": "seismictoss", "seconds": 97.267, "votes": ["seismictoss", "seismictoss", "seismictoss"]}
-{"id": "p082", "joint_sets": true, "oracle": "earthquake", "seconds": 101.326, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"id": "p083", "joint_sets": true, "oracle": "electivire", "seconds": 97.877, "votes": ["luvdisc", "electivire", "electivire"]}
-{"id": "p084", "joint_sets": true, "oracle": "protect", "seconds": 96.88, "votes": ["protect", "protect", "protect"]}
-{"id": "p085", "joint_sets": true, "oracle": "castform", "seconds": 98.865, "votes": ["castform", "castform", "castform"]}
-{"id": "p086", "joint_sets": true, "oracle": "azelf", "seconds": 97.061, "votes": ["azelf", "azelf", "azelf"]}
-{"id": "p087", "joint_sets": true, "oracle": "thunderwave", "seconds": 97.473, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
-{"id": "p088", "joint_sets": true, "oracle": "quickattack", "seconds": 99.322, "votes": ["quickattack", "quickattack", "quickattack"]}
-{"id": "p089", "joint_sets": true, "oracle": "raichu", "seconds": 103.469, "votes": ["raichu", "raichu", "raichu"]}
-{"id": "p090", "joint_sets": true, "oracle": "calmmind", "seconds": 95.904, "votes": ["calmmind", "calmmind", "calmmind"]}
-{"id": "p091", "joint_sets": true, "oracle": "recover", "seconds": 99.655, "votes": ["recover", "recover", "recover"]}
-{"id": "p092", "joint_sets": true, "oracle": "psyshock", "seconds": 96.787, "votes": ["psyshock", "psyshock", "psyshock"]}
-{"id": "p093", "joint_sets": true, "oracle": "thunderbolt", "seconds": 43.561, "votes": ["thunderbolt", "thunderbolt", "thunderbolt"]}
-{"id": "p094", "joint_sets": true, "oracle": "discharge:mega", "seconds": 96.521, "votes": ["discharge:mega", "discharge:mega", "discharge:mega"]}
-{"id": "p095", "joint_sets": true, "oracle": "psychoboost", "seconds": 81.867, "votes": ["spikes", "psychoboost", "psychoboost"]}
-{"id": "p096", "joint_sets": true, "oracle": "roost", "seconds": 101.314, "votes": ["roost", "roost", "roost"]}
-{"id": "p097", "joint_sets": true, "oracle": "ambipom", "seconds": 97.654, "votes": ["ambipom", "ambipom", "ambipom"]}
-{"id": "p098", "joint_sets": true, "oracle": "earthquake", "seconds": 68.579, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"id": "p099", "joint_sets": true, "oracle": "stoneedge", "seconds": 115.444, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
-{"id": "p100", "joint_sets": true, "oracle": "vespiquen", "seconds": 98.375, "votes": ["vespiquen", "vespiquen", "vespiquen"]}
-{"id": "p101", "joint_sets": true, "oracle": "luvdisc", "seconds": 84.623, "votes": ["luvdisc", "luvdisc", "luvdisc"]}
-{"id": "p102", "joint_sets": true, "oracle": "icebeam", "seconds": 96.152, "votes": ["icebeam", "icebeam", "icebeam"]}
-{"id": "p103", "joint_sets": true, "oracle": "facade", "seconds": 95.589, "votes": ["facade", "facade", "facade"]}
-{"id": "p104", "joint_sets": true, "oracle": "mew", "seconds": 8.193, "votes": ["mew", "mew", "mew"]}
-{"id": "p105", "joint_sets": true, "oracle": "woodhammer", "seconds": 98.723, "votes": ["woodhammer", "woodhammer", "woodhammer"]}
-{"id": "p106", "joint_sets": true, "oracle": "masquerain", "seconds": 95.202, "votes": ["masquerain", "masquerain", "masquerain"]}
-{"id": "p107", "joint_sets": true, "oracle": "chatot", "seconds": 98.143, "votes": ["chatot", "chatot", "chatot"]}
-{"id": "p108", "joint_sets": true, "oracle": "sludgewave", "seconds": 97.183, "votes": ["sludgewave", "sludgewave", "sludgewave"]}
-{"id": "p109", "joint_sets": true, "oracle": "uturn", "seconds": 98.078, "votes": ["uturn", "uturn", "uturn"]}
-{"id": "p110", "joint_sets": true, "oracle": "thunderwave", "seconds": 110.297, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
-{"id": "p111", "joint_sets": true, "oracle": "icebeam", "seconds": 81.999, "votes": ["icebeam", "icebeam", "icebeam"]}
-{"id": "p112", "joint_sets": true, "oracle": "stoneedge", "seconds": 100.009, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
-{"id": "p113", "joint_sets": true, "oracle": "stealthrock", "seconds": 94.318, "votes": ["stealthrock", "stealthrock", "stealthrock"]}
-{"id": "p114", "joint_sets": true, "oracle": "stoneedge", "seconds": 42.756, "votes": ["stoneedge", "quickattack", "stoneedge"]}
-{"id": "p115", "joint_sets": true, "oracle": "swordsdance", "seconds": 100.355, "votes": ["swordsdance", "swordsdance", "swordsdance"]}
-{"id": "p116", "joint_sets": true, "oracle": "substitute", "seconds": 98.927, "votes": ["substitute", "substitute", "substitute"]}
-{"id": "p117", "joint_sets": true, "oracle": "outrage", "seconds": 99.363, "votes": ["outrage", "outrage", "outrage"]}
-{"id": "p118", "joint_sets": true, "oracle": "earthquake", "seconds": 7.2, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"id": "p119", "joint_sets": true, "oracle": "sleeptalk", "seconds": 82.452, "votes": ["sleeptalk", "sleeptalk", "sleeptalk"]}
-{"id": "p120", "joint_sets": true, "oracle": "psychic", "seconds": 93.71, "votes": ["psychic", "psychic", "psychic"]}
-{"id": "p121", "joint_sets": true, "oracle": "waterfall", "seconds": 117.682, "votes": ["waterfall", "waterfall", "waterfall"]}
-{"id": "p122", "joint_sets": true, "oracle": "psyshock", "seconds": 99.652, "votes": ["psyshock", "psyshock", "psyshock"]}
-{"id": "p123", "joint_sets": true, "oracle": "diamondstorm", "seconds": 99.198, "votes": ["diamondstorm", "diamondstorm", "diamondstorm"]}
-{"id": "p124", "joint_sets": true, "oracle": "azelf", "seconds": 98.681, "votes": ["azelf", "azelf", "azelf"]}
-{"id": "p125", "joint_sets": true, "oracle": "outrage:mega", "seconds": 93.906, "votes": ["outrage:mega", "outrage:mega", "outrage:mega"]}
-{"id": "p126", "joint_sets": true, "oracle": "psychic", "seconds": 44.629, "votes": ["psychic", "psychic", "psychic"]}
-{"id": "p127", "joint_sets": true, "oracle": "recover", "seconds": 95.953, "votes": ["recover", "recover", "recover"]}
-{"id": "p128", "joint_sets": true, "oracle": "furfrouheart", "seconds": 97.289, "votes": ["furfrouheart", "furfrouheart", "furfrouheart"]}
-{"id": "p129", "joint_sets": true, "oracle": "gigaimpact", "seconds": 97.757, "votes": ["gigaimpact", "gigaimpact", "gigaimpact"]}
-{"id": "p130", "joint_sets": true, "oracle": "regirock", "seconds": 8.378, "votes": ["regirock", "regirock", "regirock"]}
-{"id": "p131", "joint_sets": true, "oracle": "gengar", "seconds": 109.709, "votes": ["gengar", "gengar", "gengar"]}
-{"id": "p132", "joint_sets": true, "oracle": "drainpunch", "seconds": 99.279, "votes": ["drainpunch", "drainpunch", "drainpunch"]}
-{"id": "p133", "joint_sets": true, "oracle": "kyogre", "seconds": 93.398, "votes": ["kyogre", "kyogre", "kyogre"]}
-{"id": "p134", "joint_sets": true, "oracle": "airslash", "seconds": 98.901, "votes": ["roost", "airslash", "airslash"]}
-{"id": "p135", "joint_sets": true, "oracle": "softboiled", "seconds": 97.024, "votes": ["softboiled", "softboiled", "softboiled"]}
-{"id": "p136", "joint_sets": true, "oracle": "icebeam", "seconds": 95.411, "votes": ["icebeam", "icebeam", "icebeam"]}
-{"id": "p137", "joint_sets": true, "oracle": "morningsun", "seconds": 93.42, "votes": ["morningsun", "morningsun", "morningsun"]}
-{"id": "p138", "joint_sets": true, "oracle": "focusblast", "seconds": 95.692, "votes": ["focusblast", "focusblast", "focusblast"]}
-{"id": "p139", "joint_sets": true, "oracle": "airslash", "seconds": 93.848, "votes": ["airslash", "airslash", "airslash"]}
-{"id": "p140", "joint_sets": true, "oracle": "emboar", "seconds": 94.873, "votes": ["emboar", "emboar", "emboar"]}
-{"id": "p141", "joint_sets": true, "oracle": "originpulse", "seconds": 92.735, "votes": ["originpulse", "originpulse", "originpulse"]}
-{"id": "p142", "joint_sets": true, "oracle": "throh", "seconds": 98.586, "votes": ["throh", "throh", "throh"]}
-{"id": "p143", "joint_sets": true, "oracle": "bodyslam", "seconds": 95.217, "votes": ["bodyslam", "bodyslam", "bodyslam"]}
-{"id": "p144", "joint_sets": true, "oracle": "knockoff", "seconds": 40.687, "votes": ["knockoff", "knockoff", "knockoff"]}
-{"id": "p145", "joint_sets": true, "oracle": "uturn", "seconds": 94.794, "votes": ["uturn", "uturn", "uturn"]}
-{"id": "p146", "joint_sets": true, "oracle": "sludgebomb", "seconds": 98.608, "votes": ["sludgebomb", "sludgebomb", "sludgebomb"]}
-{"id": "p147", "joint_sets": true, "oracle": "abomasnow", "seconds": 93.779, "votes": ["abomasnow", "abomasnow", "abomasnow"]}
-{"id": "p148", "joint_sets": true, "oracle": "knockoff", "seconds": 95.204, "votes": ["knockoff", "knockoff", "knockoff"]}
-{"id": "p149", "joint_sets": true, "oracle": "earthquake", "seconds": 71.379, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "f4623557ed0a78dcc1c2e5c47275bd2d2653c4eea18037da7605b0460c603d45", "id": "p000", "joint_sets": true, "oracle": "headsmash", "seconds": 98.765, "votes": ["headsmash", "headsmash", "headsmash"]}
+{"fingerprint": "b3374c35e7e9c4038d96524d63b03cd3205a29c8d49565aa9a6ea9f42db1ba95", "id": "p001", "joint_sets": true, "oracle": "heavyslam", "seconds": 93.187, "votes": ["heavyslam", "heavyslam", "heavyslam"]}
+{"fingerprint": "e0799e345312d890a85fd9dad8148a98a54dee030d90cf981aebf10e5f283ef8", "id": "p002", "joint_sets": true, "oracle": "thunderwave", "seconds": 96.363, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
+{"fingerprint": "ad13d338bbca52d070734e21e7c76030c0b32d69eb43b94bac494819a368ba88", "id": "p003", "joint_sets": true, "oracle": "airslash", "seconds": 95.535, "votes": ["airslash", "airslash", "airslash"]}
+{"fingerprint": "974b456c07197a88bd273107043058428c588ad605b99ee73c37f411d33fc402", "id": "p004", "joint_sets": true, "oracle": "phione", "seconds": 92.517, "votes": ["phione", "phione", "phione"]}
+{"fingerprint": "8773b6400b4d5084b67ae8ca9c8e8d97251fac3f24327a1fb8b3387d0fc11426", "id": "p005", "joint_sets": true, "oracle": "superpower", "seconds": 96.215, "votes": ["superpower", "superpower", "superpower"]}
+{"fingerprint": "cd1e8d366dd262eec6b93c659ff7f97c7871348ee184bfcca52b96d361e46f08", "id": "p006", "joint_sets": true, "oracle": "acrobatics", "seconds": 94.382, "votes": ["acrobatics", "acrobatics", "acrobatics"]}
+{"fingerprint": "87a46463e072b38a5225b3215884b08606f5a136f1331d1b43e7f8b36c25c031", "id": "p007", "joint_sets": true, "oracle": "moonblast", "seconds": 96.656, "votes": ["moonblast", "moonblast", "moonblast"]}
+{"fingerprint": "fa94458ab3a16e64cd0c57b674724564a5769a796a7a20c4909b540b69d312e3", "id": "p008", "joint_sets": true, "oracle": "focusblast", "seconds": 96.149, "votes": ["focusblast", "focusblast", "focusblast"]}
+{"fingerprint": "4d3d36343354f45f72b8c5d94468b889f4d166082c81cf03c654bab3e4260d1b", "id": "p009", "joint_sets": true, "oracle": "facade", "seconds": 97.933, "votes": ["facade", "facade", "facade"]}
+{"fingerprint": "207ed5235ffd398573efd92ab11f3db5a2248aa4762b50a71c0878538673a514", "id": "p010", "joint_sets": true, "oracle": "shiftry", "seconds": 100.673, "votes": ["shiftry", "shiftry", "shiftry"]}
+{"fingerprint": "03a2bffc36fa6aa1e8bd138ab288d5656ce717f84683cf9d68eaae2e617d1c86", "id": "p011", "joint_sets": true, "oracle": "forretress", "seconds": 108.25, "votes": ["forretress", "forretress", "forretress"]}
+{"fingerprint": "62331119fe37f5236913fad21748c0571a7ce40db52b277a4fc9b582f9c324ba", "id": "p012", "joint_sets": true, "oracle": "calmmind", "seconds": 101.151, "votes": ["calmmind", "calmmind", "calmmind"]}
+{"fingerprint": "d0d6b2aef3d425e8d01ba4c666d49666b046af8e23dba1421310471c8c0ce496", "id": "p013", "joint_sets": true, "oracle": "protect", "seconds": 101.313, "votes": ["protect", "protect", "protect"]}
+{"fingerprint": "a02145e65e2d9055428bdd484fa683ed4f1146d68378aab66d9f494e7bb95679", "id": "p014", "joint_sets": true, "oracle": "foulplay", "seconds": 97.996, "votes": ["foulplay", "foulplay", "foulplay"]}
+{"fingerprint": "86e8d4534c94f0da2076c34421dd25a7c517c64f72577c320f19bcc17798a6f5", "id": "p015", "joint_sets": true, "oracle": "moonblast", "seconds": 97.731, "votes": ["moonblast", "moonblast", "moonblast"]}
+{"fingerprint": "74f18f2d06464aa69aad51dd7420bd53e4a5fee5fc2019259c6f35291af8cf2e", "id": "p016", "joint_sets": true, "oracle": "protect", "seconds": 99.577, "votes": ["protect", "protect", "protect"]}
+{"fingerprint": "1c3765cfbbdb376c5c270a3ba4b9373e1eb28842ad483b957645e48de54fd5e9", "id": "p017", "joint_sets": true, "oracle": "knockoff", "seconds": 99.558, "votes": ["knockoff", "knockoff", "knockoff"]}
+{"fingerprint": "f2660850dacbab365472c291703cd70047db7dc6faf0ba4662a1f01925838754", "id": "p018", "joint_sets": true, "oracle": "jumpluff", "seconds": 98.271, "votes": ["jumpluff", "jumpluff", "jumpluff"]}
+{"fingerprint": "9e5c4f76d6b9e56fbb5ae2f486cc5d3d27fd265602e81201c66f7352d610e2a5", "id": "p019", "joint_sets": true, "oracle": "shadowclaw", "seconds": 99.734, "votes": ["shadowclaw", "shadowclaw", "shadowclaw"]}
+{"fingerprint": "f04740760f4ac6cf0a08228fb5b1cce8f40da2b5b2ccc77538b1d4fcaaf99556", "id": "p020", "joint_sets": true, "oracle": "genesect", "seconds": 108.199, "votes": ["genesect", "genesect", "genesect"]}
+{"fingerprint": "37f8a11195211d9242d869c8067d4894731b1ee85f28490f238d28c4c24a5402", "id": "p021", "joint_sets": true, "oracle": "suckerpunch", "seconds": 98.569, "votes": ["suckerpunch", "suckerpunch", "suckerpunch"]}
+{"fingerprint": "8dae4a91b3aeda92ff4f6cee8258d5cf72df29b724d7fe23073f18ff4eb51c8b", "id": "p022", "joint_sets": true, "oracle": "keldeoresolute", "seconds": 98.068, "votes": ["keldeoresolute", "keldeoresolute", "keldeoresolute"]}
+{"fingerprint": "26af1e86b6c87c067813692005e674352a6b95a99e2ef56be41301878c7b04b6", "id": "p023", "joint_sets": true, "oracle": "psychic", "seconds": 100.38, "votes": ["psychic", "psychic", "psychic"]}
+{"fingerprint": "ebaec0d930b96a93568d5fbf4739f585df95b1dda7910b7849cf6ebb8fbe5b6d", "id": "p024", "joint_sets": true, "oracle": "aquajet", "seconds": 87.222, "votes": ["aquajet", "aquajet", "aquajet"]}
+{"fingerprint": "bc93a07d4027a1bebfcdbb8dd0680993b9c25eb92de25a95e7226ccaf0a4438e", "id": "p025", "joint_sets": true, "oracle": "pachirisu", "seconds": 95.184, "votes": ["pachirisu", "pachirisu", "pachirisu"]}
+{"fingerprint": "e1d1137d13a8d69077a8f506a7473f27f2a45e771ea05991747a83d6c83dcba6", "id": "p026", "joint_sets": true, "oracle": "overheat", "seconds": 91.284, "votes": ["overheat", "overheat", "overheat"]}
+{"fingerprint": "5646edb7dc294c42903f90d36febdeb7ca36139b08baed9b95ef31446cac5644", "id": "p027", "joint_sets": true, "oracle": "waterfall", "seconds": 97.514, "votes": ["waterfall", "waterfall", "waterfall"]}
+{"fingerprint": "bdffe52e6667eae3a35f4450826ddf941a51dbd923d178680d1e0ba61bc1fd10", "id": "p028", "joint_sets": true, "oracle": "psychoboost", "seconds": 97.334, "votes": ["psychoboost", "psychoboost", "psychoboost"]}
+{"fingerprint": "04a0233e9a785a950a05c4def571488d0290174f69fb879fc2580882ef056c99", "id": "p029", "joint_sets": true, "oracle": "uturn", "seconds": 96.842, "votes": ["uturn", "uturn", "uturn"]}
+{"fingerprint": "1a53b86a9f99f9911b8ef12e07a9cd4dbe6d3985cc864ba7073730b3e544c5f5", "id": "p030", "joint_sets": true, "oracle": "return", "seconds": 111.201, "votes": ["return", "return", "return"]}
+{"fingerprint": "63206525b6329988edcbc8847f4452c202bcbb44cfab848097c312112ca67aed", "id": "p031", "joint_sets": true, "oracle": "avalanche", "seconds": 99.11, "votes": ["avalanche", "avalanche", "avalanche"]}
+{"fingerprint": "27574a19d24e42f72e24729140cfb7d59ceab55c22edf698bec678054689abcb", "id": "p032", "joint_sets": true, "oracle": "surf", "seconds": 87.388, "votes": ["surf", "surf", "surf"]}
+{"fingerprint": "fe69a6aa36ffaab1e0e302b9bd87a7194647d59f921dd03603a215415bcead8a", "id": "p033", "joint_sets": true, "oracle": "playrough", "seconds": 99.954, "votes": ["playrough", "playrough", "playrough"]}
+{"fingerprint": "2fb891ba87d84212faa4058710dd23cb9badbb2a75be13fd021ef1246b38dfc9", "id": "p034", "joint_sets": true, "oracle": "airslash", "seconds": 103.316, "votes": ["toxic", "airslash", "airslash"]}
+{"fingerprint": "dc1e73cf0024c939889eecbdafcff6cc5a625e61b5764ff0c67f70014a57b00f", "id": "p035", "joint_sets": true, "oracle": "volttackle", "seconds": 97.66, "votes": ["volttackle", "volttackle", "volttackle"]}
+{"fingerprint": "a2fea78de65f2379a67c08f6b762d33dfabc1e5d6dfc397a47f242d03574b59b", "id": "p036", "joint_sets": true, "oracle": "icebeam", "seconds": 97.025, "votes": ["icebeam", "icebeam", "icebeam"]}
+{"fingerprint": "08e21cc0e99da297273525c89e51329d3d6b7bfa46b8c28ce8e48261d65d88ee", "id": "p037", "joint_sets": true, "oracle": "stoneedge", "seconds": 98.883, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
+{"fingerprint": "59e56bfe510d1de4a3ce61ed3fc9b174cb8cff2aa0dba3f885add2e87ba78821", "id": "p038", "joint_sets": true, "oracle": "facade", "seconds": 97.823, "votes": ["facade", "facade", "facade"]}
+{"fingerprint": "9cb67adf7a2b5ebceadecc184a0b697ef85df04feefc482b1c732bd292ab58d2", "id": "p039", "joint_sets": true, "oracle": "cryogonal", "seconds": 117.577, "votes": ["cryogonal", "cryogonal", "cryogonal"]}
+{"fingerprint": "1542560593df0a46fc897fd8a6591863a19fbec512466cce80aa2440c7dbd201", "id": "p040", "joint_sets": true, "oracle": "hypervoice", "seconds": 101.088, "votes": ["hypervoice", "hypervoice", "hypervoice"]}
+{"fingerprint": "b4efc82bc0185b955c9f79c3d1782e28c9f1fcbf3620b83bf28198a06f32d766", "id": "p041", "joint_sets": true, "oracle": "earthquake", "seconds": 63.857, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "c126b873af78666a4a6ce9255820adb79110c27927b970ba7a63cc6743ac5f6c", "id": "p042", "joint_sets": true, "oracle": "curse", "seconds": 99.225, "votes": ["curse", "curse", "curse"]}
+{"fingerprint": "34624b1feb0b8d87f473af7aebe0c02ee97b7595cca39cc66d8768ac584c96d0", "id": "p043", "joint_sets": true, "oracle": "stoneedge", "seconds": 96.797, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
+{"fingerprint": "9f6715e097c8bdff0070d533ab6b476f1d2ee517e04f695b47c7cf7e9d825007", "id": "p044", "joint_sets": true, "oracle": "willowisp", "seconds": 96.522, "votes": ["willowisp", "willowisp", "willowisp"]}
+{"fingerprint": "1cd6aeb98d3c34d78b58efc3baea7a68bdf8a0945bd5822df0459dac6e04dca2", "id": "p045", "joint_sets": true, "oracle": "icepunch", "seconds": 98.375, "votes": ["icepunch", "icepunch", "icepunch"]}
+{"fingerprint": "915f1311af45cfbaa9a7a474560a59a06f19708c7dfd5150c703b0c62bd5e93c", "id": "p046", "joint_sets": true, "oracle": "venomoth", "seconds": 97.741, "votes": ["venomoth", "venomoth", "venomoth"]}
+{"fingerprint": "eddd48ec9d4f25c26dc6f205cb2832db0ee32cea515143dfd2685868b6d52027", "id": "p047", "joint_sets": true, "oracle": "earthquake", "seconds": 97.023, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "5dfe1e7f8b8ad3e5e7a39358a739067e8bf034052a97ad716170d6bdd2fcdf87", "id": "p048", "joint_sets": true, "oracle": "scald", "seconds": 109.314, "votes": ["scald", "scald", "scald"]}
+{"fingerprint": "9355681ecf6b1a7074a000df4b615c06522098f339caf445ab9202550d6735a7", "id": "p049", "joint_sets": true, "oracle": "psychic", "seconds": 91.742, "votes": ["psychic", "psychic", "psychic"]}
+{"fingerprint": "cbd2f832b06d132cca6da5fb0b6e4e8ad706e643cd67c3f8ea008b1e0e4ebf76", "id": "p050", "joint_sets": true, "oracle": "terrakion", "seconds": 10.268, "votes": ["terrakion", "terrakion", "terrakion"]}
+{"fingerprint": "6a3c8283c142f8492f8800b8f106a60ce8279c0d0f4c3f12138f41541d9ad713", "id": "p051", "joint_sets": true, "oracle": "airslash", "seconds": 103.044, "votes": ["airslash", "airslash", "airslash"]}
+{"fingerprint": "1a9f71de60b010d8e1bacf8e316b616fc778daa2bebb037758a4813e821bb02e", "id": "p052", "joint_sets": true, "oracle": "toxic", "seconds": 99.336, "votes": ["toxic", "toxic", "toxic"]}
+{"fingerprint": "7e5180f5dad9ba15dd9d0401c265d400625d8fd598fff8174be881b00e1218c8", "id": "p053", "joint_sets": true, "oracle": "avalugg", "seconds": 97.243, "votes": ["avalugg", "avalugg", "avalugg"]}
+{"fingerprint": "51e60775e6b3ef41b36b15bed520882eb56c0c2ca8939d06101b580bddfc7a3d", "id": "p054", "joint_sets": true, "oracle": "octillery", "seconds": 96.602, "votes": ["octillery", "octillery", "octillery"]}
+{"fingerprint": "feba8276d10c8b69a8c8315d03a9f5b0a16318ac195d0e1ee3d0e16485320522", "id": "p055", "joint_sets": true, "oracle": "scald", "seconds": 98.191, "votes": ["scald", "scald", "scald"]}
+{"fingerprint": "74c7b0b9f1aeb045994ee17b3b38a908a0698cb5534f75cfe0eb0b3c0d96fba8", "id": "p056", "joint_sets": true, "oracle": "protect", "seconds": 94.483, "votes": ["protect", "protect", "protect"]}
+{"fingerprint": "4e6b29dfe0f81d4abb976b585a992787f486d7cdaecfb0de13f90105098bf3f3", "id": "p057", "joint_sets": true, "oracle": "qwilfish", "seconds": 96.754, "votes": ["qwilfish", "qwilfish", "qwilfish"]}
+{"fingerprint": "7a14d1dcc1e910343af169aebb3eacbb526d3e43d58093fd849bbe4850b88b19", "id": "p058", "joint_sets": true, "oracle": "quiverdance", "seconds": 98.812, "votes": ["quiverdance", "quiverdance", "quiverdance"]}
+{"fingerprint": "d0338273a2a48952cb4950b8d7b85d6dd1c143ac004accaf7d0263be0ea81e4e", "id": "p059", "joint_sets": true, "oracle": "pidgeot", "seconds": 6.947, "votes": ["pidgeot", "pidgeot", "pidgeot"]}
+{"fingerprint": "60c7b7fe346ea40f7598157057fa352419e50293dcc48d5ac003814a07ed0eb9", "id": "p060", "joint_sets": true, "oracle": "scald", "seconds": 113.927, "votes": ["scald", "scald", "scald"]}
+{"fingerprint": "03982afff8fb0e96ee0897572349bffc2a085b54aaec3224293013c040388adb", "id": "p061", "joint_sets": true, "oracle": "recover", "seconds": 100.595, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "fe178f06e3af15222c35d71566f4c783d3b688507ab52cf6fb2615150dd6d418", "id": "p062", "joint_sets": true, "oracle": "surf", "seconds": 99.67, "votes": ["superfang", "surf", "surf"]}
+{"fingerprint": "164049ba50a06c020b7b1141c37738213566366708cee8c74150c312ce48052b", "id": "p063", "joint_sets": true, "oracle": "stealthrock", "seconds": 100.936, "votes": ["stealthrock", "stealthrock", "stealthrock"]}
+{"fingerprint": "74bb0af131bae09bbcc0a87ceeacd01378099e6a7f8f0d851bf09c9a38ef12b9", "id": "p064", "joint_sets": true, "oracle": "milotic", "seconds": 100.447, "votes": ["milotic", "milotic", "milotic"]}
+{"fingerprint": "f20b00e4c83f4f779e9d8b1f67dfd7318c62b612a2f81e92217171e59df08321", "id": "p065", "joint_sets": true, "oracle": "recover", "seconds": 98.692, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "0ec45f23847fc8e2d2fb9dc4f57935d8aaf16033d3897d63b199fee21ba2c3dd", "id": "p066", "joint_sets": true, "oracle": "knockoff", "seconds": 96.231, "votes": ["knockoff", "knockoff", "knockoff"]}
+{"fingerprint": "ecfc39ac7bdf0a2239571013e7dd219509e13a7e6eea0bd8619b9c97577043b4", "id": "p067", "joint_sets": true, "oracle": "megahorn", "seconds": 101.119, "votes": ["megahorn", "megahorn", "megahorn"]}
+{"fingerprint": "58684eafe0c74c72d07107639540413d2befff802345551237cb30f781b3fba9", "id": "p068", "joint_sets": true, "oracle": "recover", "seconds": 99.466, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "da3ecbccdc69132d211dfade5196029a88fb165ec81f122faa13a56e041bafce", "id": "p069", "joint_sets": true, "oracle": "blissey", "seconds": 90.892, "votes": ["blissey", "blissey", "blissey"]}
+{"fingerprint": "fbed2d019c8b9d8a74c6f3bdb1a5e708522b5b385ba06e938d7d4eb647299ead", "id": "p070", "joint_sets": true, "oracle": "scald", "seconds": 98.919, "votes": ["scald", "scald", "scald"]}
+{"fingerprint": "b173f7344a5618147e56ec6bb166a687cab841cccdae9c9a9fffc0ef4e331046", "id": "p071", "joint_sets": true, "oracle": "originpulse", "seconds": 5.948, "votes": ["originpulse", "originpulse", "originpulse"]}
+{"fingerprint": "788d1868546ec5ad749b03f7926ce446f3f803999b3e42c02edf07bedc76b70b", "id": "p072", "joint_sets": true, "oracle": "bravebird", "seconds": 89.173, "votes": ["bravebird", "bravebird", "bravebird"]}
+{"fingerprint": "8c2de24bb9135cfbd25f18d9fa1e613443c7c0284ba52eb1edf42ec64a3efaf8", "id": "p073", "joint_sets": true, "oracle": "shadowball", "seconds": 98.319, "votes": ["shadowball", "shadowball", "shadowball"]}
+{"fingerprint": "9ccb6b65a15559d5b6d9a62a92b472bc3d3836a803c9c7afd4e63f844d1ea32c", "id": "p074", "joint_sets": true, "oracle": "psyshock", "seconds": 96.691, "votes": ["psyshock", "psyshock", "psyshock"]}
+{"fingerprint": "da8ea5e57ff894c2d3b32dcce24dae0f2ab81bdff7fdcc04595486b11bb815e9", "id": "p075", "joint_sets": true, "oracle": "icebeam", "seconds": 43.375, "votes": ["icebeam", "icebeam", "icebeam"]}
+{"fingerprint": "4d89cd5830f93679ec7aab0dad7a44d013a39de7ede28ec602297bb13f18850f", "id": "p076", "joint_sets": true, "oracle": "roost", "seconds": 97.715, "votes": ["roost", "roost", "roost"]}
+{"fingerprint": "ebb23ef8f65e2ab40dabdce0bc7e4e53d997602b09c487a6c4842511e8318cd7", "id": "p077", "joint_sets": true, "oracle": "recover", "seconds": 84.1, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "299e9184e2cfa3c6dee19eb888912857bd03fc66cae8be0885addfdee11c2e3f", "id": "p078", "joint_sets": true, "oracle": "recover", "seconds": 100.703, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "4958c9b980c686b32e845aab66bef9fdedc7d42d628b2dba07a209faf88c2635", "id": "p079", "joint_sets": true, "oracle": "return", "seconds": 100.824, "votes": ["return", "return", "return"]}
+{"fingerprint": "94551876e049cba536b04832c025873200136b2a2911e6c20c52f6b8c40a0c11", "id": "p080", "joint_sets": true, "oracle": "steameruption", "seconds": 111.476, "votes": ["steameruption", "steameruption", "steameruption"]}
+{"fingerprint": "cfafe3180d82271ed44871ec9753064dbeaad331ed1361b8ac377624aea7a149", "id": "p081", "joint_sets": true, "oracle": "seismictoss", "seconds": 97.267, "votes": ["seismictoss", "seismictoss", "seismictoss"]}
+{"fingerprint": "4b8c31aa790884f18703fb5372e16e4f13f73ba26760f28b6a6816d494879a01", "id": "p082", "joint_sets": true, "oracle": "earthquake", "seconds": 101.326, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "a5cdc05570a56aee0b3c2944fd51270d303513d2aefe89b120705ab2f670757a", "id": "p084", "joint_sets": true, "oracle": "protect", "seconds": 96.88, "votes": ["protect", "protect", "protect"]}
+{"fingerprint": "705afafc3f97412e7cc9a19804b8953a18fc969d81051493005534e16a84e9bd", "id": "p085", "joint_sets": true, "oracle": "castform", "seconds": 98.865, "votes": ["castform", "castform", "castform"]}
+{"fingerprint": "07dd3e73dd2624cf6b2127fae40f13db6c868f1938e74908b78352f5a1d7ece5", "id": "p087", "joint_sets": true, "oracle": "thunderwave", "seconds": 97.473, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
+{"fingerprint": "88265a2194f3eb230915654eb32b0a9cdaab3cd051dcc44912de6ca5522f2af9", "id": "p088", "joint_sets": true, "oracle": "quickattack", "seconds": 99.322, "votes": ["quickattack", "quickattack", "quickattack"]}
+{"fingerprint": "bff9c86f49c1401a189be04ba6f1d5b7a0efd1473ecf3c33a285e49f9e72a40a", "id": "p089", "joint_sets": true, "oracle": "raichu", "seconds": 103.469, "votes": ["raichu", "raichu", "raichu"]}
+{"fingerprint": "dc467568cc7c44e5fa65f0465f8189e9ceae5616cc66f3fc96c16848a8acb139", "id": "p090", "joint_sets": true, "oracle": "calmmind", "seconds": 95.904, "votes": ["calmmind", "calmmind", "calmmind"]}
+{"fingerprint": "c2989ce75c7f10c9f5c2d26582245730389f9a3a24ff1e5fbf28841e1c483a9e", "id": "p091", "joint_sets": true, "oracle": "recover", "seconds": 99.655, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "28b47ae110b5abe2a3746507675bb96a7bc15e5f39a202ef03542d867af6d74a", "id": "p092", "joint_sets": true, "oracle": "psyshock", "seconds": 96.787, "votes": ["psyshock", "psyshock", "psyshock"]}
+{"fingerprint": "9735da6a389b70738743de3690de9efb1603b11e4a7ac5b314ba33b5359c134a", "id": "p093", "joint_sets": true, "oracle": "thunderbolt", "seconds": 43.561, "votes": ["thunderbolt", "thunderbolt", "thunderbolt"]}
+{"fingerprint": "070b42582946fe7d8db6c7a80b7ea6aa6e6262c6cfab4851858622a678a0fe50", "id": "p094", "joint_sets": true, "oracle": "discharge:mega", "seconds": 96.521, "votes": ["discharge:mega", "discharge:mega", "discharge:mega"]}
+{"fingerprint": "b676bf1ce5b733d296c01c4fa7805509bb7b06ccd4bcc49a6cc73b534e0d3e01", "id": "p095", "joint_sets": true, "oracle": "psychoboost", "seconds": 81.867, "votes": ["spikes", "psychoboost", "psychoboost"]}
+{"fingerprint": "30a882c3fe29655d358152a1df5e2cbbe6613e33065c7ad251e643bd1ea974ee", "id": "p096", "joint_sets": true, "oracle": "roost", "seconds": 101.314, "votes": ["roost", "roost", "roost"]}
+{"fingerprint": "72156ae65944468a477e7fee35603f5b561262669c465d5969a0cd64eea70e7e", "id": "p097", "joint_sets": true, "oracle": "ambipom", "seconds": 97.654, "votes": ["ambipom", "ambipom", "ambipom"]}
+{"fingerprint": "a74931646a69a1387b435e24233d36d24001bbec47cff23d26c90330d3a82ac1", "id": "p098", "joint_sets": true, "oracle": "earthquake", "seconds": 68.579, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "53a46e01900a0b06b996291280110fd75d945912d898cd1d657ef9ec9abc911d", "id": "p099", "joint_sets": true, "oracle": "stoneedge", "seconds": 115.444, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
+{"fingerprint": "89412510f4c11d83346dacc14af8fcfce0cab055b7fa1cc13730cc5546cdad3d", "id": "p100", "joint_sets": true, "oracle": "vespiquen", "seconds": 98.375, "votes": ["vespiquen", "vespiquen", "vespiquen"]}
+{"fingerprint": "1167c476fee58e925446d174fd48439d85e8c56b1e08e6a833d4d995adca4d4d", "id": "p101", "joint_sets": true, "oracle": "luvdisc", "seconds": 84.623, "votes": ["luvdisc", "luvdisc", "luvdisc"]}
+{"fingerprint": "b38081750c935efdb97d11c1c795b48ae2d29d19caa04d81cb302d31c596f0cf", "id": "p102", "joint_sets": true, "oracle": "icebeam", "seconds": 96.152, "votes": ["icebeam", "icebeam", "icebeam"]}
+{"fingerprint": "2652c9c8b544a1a6bd79a33bc1c46e9b29df2aa0bef3607084abe3ebe497def4", "id": "p103", "joint_sets": true, "oracle": "facade", "seconds": 95.589, "votes": ["facade", "facade", "facade"]}
+{"fingerprint": "2690648dc85afc56094e59a2f0add04bb8955380f44ce149494615e6b396906b", "id": "p104", "joint_sets": true, "oracle": "mew", "seconds": 8.193, "votes": ["mew", "mew", "mew"]}
+{"fingerprint": "13308be06734bfa7e12278a42a747e0649725033235d9d60def8013714bd14c9", "id": "p105", "joint_sets": true, "oracle": "woodhammer", "seconds": 98.723, "votes": ["woodhammer", "woodhammer", "woodhammer"]}
+{"fingerprint": "71c715288fdd84fb3aa7177ce5e8bcdaca3875095b92a7eb45e5b7badaaf738a", "id": "p106", "joint_sets": true, "oracle": "masquerain", "seconds": 95.202, "votes": ["masquerain", "masquerain", "masquerain"]}
+{"fingerprint": "fe4bc08b1fe615018c446dbbd10810778a4a2b43a3a39651c7439ea86c3682ed", "id": "p107", "joint_sets": true, "oracle": "chatot", "seconds": 98.143, "votes": ["chatot", "chatot", "chatot"]}
+{"fingerprint": "ae6ecb6f5fc446f202859ca8450eb777bdc5e020e5d60d68e9b57e8f4d571186", "id": "p108", "joint_sets": true, "oracle": "sludgewave", "seconds": 97.183, "votes": ["sludgewave", "sludgewave", "sludgewave"]}
+{"fingerprint": "f73861f3a2b135d3e9f0971e6ae3e5be33ff1e258914025947cf373b1271d4d2", "id": "p109", "joint_sets": true, "oracle": "uturn", "seconds": 98.078, "votes": ["uturn", "uturn", "uturn"]}
+{"fingerprint": "7d8aae94a1d55b650c0e4776773dcc37bd37b6f7a339c72ad04856d0f5e4db49", "id": "p110", "joint_sets": true, "oracle": "thunderwave", "seconds": 110.297, "votes": ["thunderwave", "thunderwave", "thunderwave"]}
+{"fingerprint": "e1d09e2faf1fddc705e074bffce17db272958bc4aff2ae7ba3c3b1af6cf7a5c8", "id": "p111", "joint_sets": true, "oracle": "icebeam", "seconds": 81.999, "votes": ["icebeam", "icebeam", "icebeam"]}
+{"fingerprint": "2c10a88dde6a484c59f991091d153656a720607e434f507ad254218580f084d1", "id": "p112", "joint_sets": true, "oracle": "stoneedge", "seconds": 100.009, "votes": ["stoneedge", "stoneedge", "stoneedge"]}
+{"fingerprint": "a583c0654b4f94dd0b953e6cebb7ce70bbc203a4102c05c4b059b6036343e2eb", "id": "p113", "joint_sets": true, "oracle": "stealthrock", "seconds": 94.318, "votes": ["stealthrock", "stealthrock", "stealthrock"]}
+{"fingerprint": "f4689624f4e287f051ae6848a9f4833fc16bbd7257643c3af239e0ce54ac9da4", "id": "p114", "joint_sets": true, "oracle": "stoneedge", "seconds": 42.756, "votes": ["stoneedge", "quickattack", "stoneedge"]}
+{"fingerprint": "70877a40a08b828b8012ee72cbaeb179f76df94bdedfe298d1eb40c1c3c34e86", "id": "p115", "joint_sets": true, "oracle": "swordsdance", "seconds": 100.355, "votes": ["swordsdance", "swordsdance", "swordsdance"]}
+{"fingerprint": "2a523add914b9cd1cb4d1dccecb21c8a82f5273db49219cffb2eb87f58f33ce5", "id": "p116", "joint_sets": true, "oracle": "substitute", "seconds": 98.927, "votes": ["substitute", "substitute", "substitute"]}
+{"fingerprint": "4c9baf9bae965b65b9d9af17f797af64515028f82e15eb1de0c40c51b91f275b", "id": "p117", "joint_sets": true, "oracle": "outrage", "seconds": 99.363, "votes": ["outrage", "outrage", "outrage"]}
+{"fingerprint": "1cc6a1107a761e4b392787726ee592eb916e3b7d52eef30ee817358a321ba3ca", "id": "p118", "joint_sets": true, "oracle": "earthquake", "seconds": 7.2, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "4522243be596b8d468e999785d6bf6cc878b112f75b4429ecb6d769c4de8e2f1", "id": "p119", "joint_sets": true, "oracle": "sleeptalk", "seconds": 82.452, "votes": ["sleeptalk", "sleeptalk", "sleeptalk"]}
+{"fingerprint": "6d10bf896e0ca61b278a8d67bda7df053c0de3c07f9d00120b14b10b5c00a3e5", "id": "p120", "joint_sets": true, "oracle": "psychic", "seconds": 93.71, "votes": ["psychic", "psychic", "psychic"]}
+{"fingerprint": "cf83befb9abb3874577088dcd8738c5ea4601ace94f89e85a483730757790e2a", "id": "p121", "joint_sets": true, "oracle": "waterfall", "seconds": 117.682, "votes": ["waterfall", "waterfall", "waterfall"]}
+{"fingerprint": "312842c6e5fa64a96cad38d9c4e507187596d665e692fd36f4121fdefe5f8a0a", "id": "p122", "joint_sets": true, "oracle": "psyshock", "seconds": 99.652, "votes": ["psyshock", "psyshock", "psyshock"]}
+{"fingerprint": "2d567facb895428cd32d623809d8bd0c7727b12d5d3bc3881ef7921f9c785ad1", "id": "p123", "joint_sets": true, "oracle": "diamondstorm", "seconds": 99.198, "votes": ["diamondstorm", "diamondstorm", "diamondstorm"]}
+{"fingerprint": "46db099a176db476be851eff1469821c6550ff4722ff3c281c812c16e39c12b4", "id": "p124", "joint_sets": true, "oracle": "azelf", "seconds": 98.681, "votes": ["azelf", "azelf", "azelf"]}
+{"fingerprint": "3ad28b6f1c61ed288b17b8bf2f651129ebceeb8cc8199915b9f788046a8ae34f", "id": "p125", "joint_sets": true, "oracle": "outrage:mega", "seconds": 93.906, "votes": ["outrage:mega", "outrage:mega", "outrage:mega"]}
+{"fingerprint": "5f769e18a1aab3c9db6ea8e8de68e7730ea6eacdbaa843874b5b66b56248b8ee", "id": "p126", "joint_sets": true, "oracle": "psychic", "seconds": 44.629, "votes": ["psychic", "psychic", "psychic"]}
+{"fingerprint": "13d4fc6f81b977b0070a7891d64e2134e34f222d5760c2788f0b7dd119d2efa2", "id": "p127", "joint_sets": true, "oracle": "recover", "seconds": 95.953, "votes": ["recover", "recover", "recover"]}
+{"fingerprint": "0ab3768e4761868684a3dcf6ed1a1d4a693081f189745da0fa861681c02334cf", "id": "p128", "joint_sets": true, "oracle": "furfrouheart", "seconds": 97.289, "votes": ["furfrouheart", "furfrouheart", "furfrouheart"]}
+{"fingerprint": "2f6d4df3309ee6d93016bf7ae5a1af707a560b76bce4a2de668d6112e5145908", "id": "p129", "joint_sets": true, "oracle": "gigaimpact", "seconds": 97.757, "votes": ["gigaimpact", "gigaimpact", "gigaimpact"]}
+{"fingerprint": "170cf09b311ad31580e1d31e1267ed2696a5d3bbadc182b72fc416691e514a75", "id": "p130", "joint_sets": true, "oracle": "regirock", "seconds": 8.378, "votes": ["regirock", "regirock", "regirock"]}
+{"fingerprint": "340032fd8ce06cfac344bc1da2fadc0781402d6e316364e2192cf46630cb6fce", "id": "p131", "joint_sets": true, "oracle": "gengar", "seconds": 109.709, "votes": ["gengar", "gengar", "gengar"]}
+{"fingerprint": "44c4157c58e966156cd6555a0fcbe4b03178106c630edb54d2128173f60568b3", "id": "p132", "joint_sets": true, "oracle": "drainpunch", "seconds": 99.279, "votes": ["drainpunch", "drainpunch", "drainpunch"]}
+{"fingerprint": "c866106ce61648eb94892f2b3987645e84b825cbc55e7e14ff7e8ca9ca4bbb12", "id": "p133", "joint_sets": true, "oracle": "kyogre", "seconds": 93.398, "votes": ["kyogre", "kyogre", "kyogre"]}
+{"fingerprint": "2e2598c320d3708d576487ab8df257b091b976cc5fbee8b429af066577abff0a", "id": "p134", "joint_sets": true, "oracle": "airslash", "seconds": 98.901, "votes": ["roost", "airslash", "airslash"]}
+{"fingerprint": "716875cc282b711a9df3f8877ceb91cd14099ccea5b1a56f5f07ef26bf382634", "id": "p135", "joint_sets": true, "oracle": "softboiled", "seconds": 97.024, "votes": ["softboiled", "softboiled", "softboiled"]}
+{"fingerprint": "64f3999cd88fa39ea4c82c1a29a2816b189adde74682e7c65477c2b567b4df32", "id": "p136", "joint_sets": true, "oracle": "icebeam", "seconds": 95.411, "votes": ["icebeam", "icebeam", "icebeam"]}
+{"fingerprint": "7a8aa3c076ca73e207224e3046c08ff9cdb826eb3ba27b0ffa2a159377e7ffbd", "id": "p137", "joint_sets": true, "oracle": "morningsun", "seconds": 93.42, "votes": ["morningsun", "morningsun", "morningsun"]}
+{"fingerprint": "3d6d63204d2857b8fd45cf52aff814834139ce1304ebae5082345a6e70bc7f46", "id": "p138", "joint_sets": true, "oracle": "focusblast", "seconds": 95.692, "votes": ["focusblast", "focusblast", "focusblast"]}
+{"fingerprint": "9932eee0185e4d49b565e05ac6a212d7c50fa926d95c81935102c00078ebdfb2", "id": "p139", "joint_sets": true, "oracle": "airslash", "seconds": 93.848, "votes": ["airslash", "airslash", "airslash"]}
+{"fingerprint": "cfba42bfda26bb05928c57ef4924fdbed42bf6cd3c9b279a5da0a9738447192e", "id": "p140", "joint_sets": true, "oracle": "emboar", "seconds": 94.873, "votes": ["emboar", "emboar", "emboar"]}
+{"fingerprint": "dceb6b5e7dc458ad720fa7eb3953f66715e7086726c2ff3cdcbdce88726f65c0", "id": "p141", "joint_sets": true, "oracle": "originpulse", "seconds": 92.735, "votes": ["originpulse", "originpulse", "originpulse"]}
+{"fingerprint": "ad8098a7292a2713b837787611d0c9a6cb5e8df09595c2241a7a980861aaa41f", "id": "p142", "joint_sets": true, "oracle": "throh", "seconds": 98.586, "votes": ["throh", "throh", "throh"]}
+{"fingerprint": "445405da7e1fa8c1f62d52170d6edc8a56381782d44a51640c3ded4de146580b", "id": "p143", "joint_sets": true, "oracle": "bodyslam", "seconds": 95.217, "votes": ["bodyslam", "bodyslam", "bodyslam"]}
+{"fingerprint": "e3c4a682af97696a993e7f59b08859cf688bc1eb4cfdf22b6974a62bd711a45e", "id": "p144", "joint_sets": true, "oracle": "knockoff", "seconds": 40.687, "votes": ["knockoff", "knockoff", "knockoff"]}
+{"fingerprint": "a86888fcdf8ec5b17f5aaaa18af1a1143bc802feb67df688e1759ddf90a14d1e", "id": "p145", "joint_sets": true, "oracle": "uturn", "seconds": 94.794, "votes": ["uturn", "uturn", "uturn"]}
+{"fingerprint": "419d4dd7dc13eaa85a72cf1e0390caa6a2278fbc1cc45c75c31c83eb8baba51d", "id": "p146", "joint_sets": true, "oracle": "sludgebomb", "seconds": 98.608, "votes": ["sludgebomb", "sludgebomb", "sludgebomb"]}
+{"fingerprint": "d8aae02a53e0d5430c3d6c8592036f98ec6a6ea941e88e42ef74978d2b7016db", "id": "p147", "joint_sets": true, "oracle": "abomasnow", "seconds": 93.779, "votes": ["abomasnow", "abomasnow", "abomasnow"]}
+{"fingerprint": "4709d10607c65ae3c3894cb84ced5eff53d27b22fa2f3522d241a06b24495fe0", "id": "p148", "joint_sets": true, "oracle": "knockoff", "seconds": 95.204, "votes": ["knockoff", "knockoff", "knockoff"]}
+{"fingerprint": "b8a1d90ea88496074f9fd71463445f58d3f82681b944f5f09edd444b5c6fb673", "id": "p149", "joint_sets": true, "oracle": "earthquake", "seconds": 71.379, "votes": ["earthquake", "earthquake", "earthquake"]}
+{"fingerprint": "50f851486568150634026ca1b6617b129b8a9dda66d219ef5ed7b9d00edbc563", "id": "p083", "joint_sets": true, "oracle": "luvdisc", "seconds": 95.354, "votes": ["luvdisc", "luvdisc", "luvdisc"]}
+{"fingerprint": "240556ad6f679ad8a1b4fa2b941f35b834c1e37091150f5a9312c1d357535cc3", "id": "p086", "joint_sets": true, "oracle": "emolga", "seconds": 94.511, "votes": ["emolga", "emolga", "emolga"]}

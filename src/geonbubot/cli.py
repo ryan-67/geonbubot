@@ -323,6 +323,8 @@ def train_league_cmd(
     websocket: Annotated[str | None, typer.Option()] = None,
     foul_play_dir: Annotated[Path, typer.Option()] = Path("/tmp/foul-play"),
     foul_play_python: Annotated[Path, typer.Option()] = Path("/tmp/fp-venv/bin/python"),
+    worlds: Annotated[int | None, typer.Option(min=1, max=24)] = None,
+    world_ms: Annotated[int | None, typer.Option(min=50, max=4000)] = None,
 ) -> None:
     """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion."""
     logs = foul_play_logs if foul_play_logs is not None else Path("data/learn/foul-play")
@@ -349,6 +351,8 @@ def train_league_cmd(
         dest=dest,
         foul_play_dir=foul_play_dir,
         foul_play_python=foul_play_python,
+        worlds=worlds,
+        world_ms=world_ms,
     )
     for cycle in cycles:
         typer.echo(

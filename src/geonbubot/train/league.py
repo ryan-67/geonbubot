@@ -151,6 +151,8 @@ def run_league(
     dest: Path,
     foul_play_dir: Path,
     foul_play_python: Path,
+    worlds: int | None = None,
+    world_ms: int | None = None,
 ) -> list[IterationReport]:
     """Play a few cycles and promote only when both gates pass."""
     require_local_websocket(websocket_url)
@@ -170,6 +172,8 @@ def run_league(
             foul_play_python=foul_play_python,
             logs=foul_play_logs,
             learn=True,
+            worlds=worlds,
+            world_ms=world_ms,
         )
         fp_interval = wilson_interval(fp_wins, fp_games) if fp_games else None
         if champion_fp is None:
@@ -242,6 +246,7 @@ async def _play_local(
             max_concurrent_battles=1,
             log_level=30,
         )
+        # Legacy local budget. The Foul Play challenge uses the live default.
         player.world_ms = 400
         player.search_worlds = 12
         player.learn = learn
@@ -289,6 +294,8 @@ def _play_foul_play(
     foul_play_python: Path,
     logs: Path,
     learn: bool,
+    worlds: int | None = None,
+    world_ms: int | None = None,
 ) -> tuple[int, int]:
     if games < 1 or not foul_play_dir.is_dir() or not foul_play_python.is_file():
         return 0, 0
@@ -325,7 +332,11 @@ def _play_foul_play(
     )
     try:
         time.sleep(3)
-        wins = asyncio.run(_challenge_foul_play(websocket_url, games, logs, learn))
+        wins = asyncio.run(
+            _challenge_foul_play(
+                websocket_url, games, logs, learn, worlds=worlds, world_ms=world_ms
+            )
+        )
     finally:
         proc.terminate()
         try:
@@ -335,7 +346,15 @@ def _play_foul_play(
     return wins, games
 
 
-async def _challenge_foul_play(websocket_url: str, games: int, logs: Path, learn: bool) -> int:
+async def _challenge_foul_play(
+    websocket_url: str,
+    games: int,
+    logs: Path,
+    learn: bool,
+    *,
+    worlds: int | None = None,
+    world_ms: int | None = None,
+) -> int:
     logging.getLogger("poke-env").setLevel(logging.WARNING)
     server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
     suffix = uuid.uuid4().hex[:6]
@@ -348,8 +367,11 @@ async def _challenge_foul_play(websocket_url: str, games: int, logs: Path, learn
         max_concurrent_battles=1,
         log_level=30,
     )
-    player.world_ms = 400
-    player.search_worlds = 12
+    # Defaults follow the live player: 4 worlds at 800 ms. 12x400 is legacy.
+    if worlds is not None:
+        player.search_worlds = worlds
+    if world_ms is not None:
+        player.world_ms = world_ms
     player.learn = learn
     player._save_replays = str(logs)
     try:
