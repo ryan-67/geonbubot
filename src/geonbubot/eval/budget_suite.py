@@ -152,22 +152,24 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
     kept: list[str] = []
     seen_turn = False
     seen_faint = False
+    replacement_phase = False
     for line in protocol.splitlines():
         if not line.startswith("|"):
             continue
         parts = line.split("|")
         if len(parts) > 1 and parts[1] in {"win", "tie"}:
             break
-        # Stop only at our replacement. An opponent switch after our faint,
-        # including one with no [from] tag, is still public information for
-        # this request. Our own pivot switches carry [from] and stay in the log.
+        # Both replacements are chosen before either is revealed. Once this
+        # turn's upkeep has passed, the first switch with no [from] is a
+        # replacement and is not public at the request. Mid-turn switches,
+        # including Eject Button, Red Card, and Volt Switch, stay in.
         if (
             force
             and seen_turn
             and seen_faint
-            and len(parts) > 2
+            and replacement_phase
+            and len(parts) > 1
             and parts[1] == "switch"
-            and parts[2].startswith(side)
             and "[from]" not in line
         ):
             break
@@ -182,12 +184,32 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             faint_name = parts[2].split(": ", 1)[-1]
             if _norm(fainted) and _norm(faint_name) == _norm(fainted):
                 seen_faint = True
+        if force and seen_turn and seen_faint and len(parts) > 1 and parts[1] == "upkeep":
+            replacement_phase = True
         if force and seen_turn and len(parts) > 2 and parts[1] == "turn":
             break
     if isinstance(request, dict):
         battle.parse_request(request)
     battle.replay_log = "\n".join(kept)  # type: ignore[attr-defined]
     return battle
+
+
+def retained_oracle_rows(
+    suite_rows: list[Mapping[str, Any]],
+    oracle_rows: list[Mapping[str, Any]],
+    *,
+    joint_sets: bool,
+) -> list[dict[str, Any]]:
+    """Keep oracle rows whose fingerprint still matches the full suite."""
+    expected = {
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite_rows
+    }
+    kept: list[dict[str, Any]] = []
+    for item in oracle_rows:
+        ident = str(item.get("id") or "")
+        if item.get("fingerprint") == expected.get(ident):
+            kept.append(dict(item))
+    return kept
 
 
 def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:

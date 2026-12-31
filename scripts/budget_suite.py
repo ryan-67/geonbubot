@@ -27,6 +27,7 @@ from geonbubot.eval.budget_suite import (
     majority_move,
     percentile,
     position_fingerprint,
+    retained_oracle_rows,
     sample_positions,
     search_position,
     write_suite,
@@ -61,17 +62,11 @@ def main() -> None:
 
 
 def _oracle(limit: int, *, joint_sets: bool = False) -> None:
-    rows = load_suite(SUITE)
-    if limit:
-        rows = rows[:limit]
+    suite = load_suite(SUITE)
+    rows = suite[:limit] if limit else suite
     path = ORACLE_JOINT if joint_sets else ORACLE
-    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in rows}
-    kept = [
-        item
-        for item in _load_done_rows(path)
-        if str(item.get("id") or "") in expected
-        and item.get("fingerprint") == expected[str(item.get("id") or "")]
-    ]
+    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite}
+    kept = retained_oracle_rows(suite, _load_done_rows(path), joint_sets=joint_sets)
     path.write_text(
         "".join(json.dumps(item, sort_keys=True) + "\n" for item in kept),
         encoding="utf-8",

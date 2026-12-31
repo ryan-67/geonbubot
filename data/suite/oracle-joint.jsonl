@@ -146,5 +146,5 @@
 {"fingerprint": "d8aae02a53e0d5430c3d6c8592036f98ec6a6ea941e88e42ef74978d2b7016db", "id": "p147", "joint_sets": true, "oracle": "abomasnow", "seconds": 93.779, "votes": ["abomasnow", "abomasnow", "abomasnow"]}
 {"fingerprint": "4709d10607c65ae3c3894cb84ced5eff53d27b22fa2f3522d241a06b24495fe0", "id": "p148", "joint_sets": true, "oracle": "knockoff", "seconds": 95.204, "votes": ["knockoff", "knockoff", "knockoff"]}
 {"fingerprint": "b8a1d90ea88496074f9fd71463445f58d3f82681b944f5f09edd444b5c6fb673", "id": "p149", "joint_sets": true, "oracle": "earthquake", "seconds": 71.379, "votes": ["earthquake", "earthquake", "earthquake"]}
-{"fingerprint": "50f851486568150634026ca1b6617b129b8a9dda66d219ef5ed7b9d00edbc563", "id": "p083", "joint_sets": true, "oracle": "luvdisc", "seconds": 95.354, "votes": ["luvdisc", "luvdisc", "luvdisc"]}
-{"fingerprint": "240556ad6f679ad8a1b4fa2b941f35b834c1e37091150f5a9312c1d357535cc3", "id": "p086", "joint_sets": true, "oracle": "emolga", "seconds": 94.511, "votes": ["emolga", "emolga", "emolga"]}
+{"fingerprint": "f186429e6c5e93847988201586b8503c0e31ea9a1298b1a6ead67ff97a271734", "id": "p083", "joint_sets": true, "oracle": "electivire", "seconds": 93.632, "votes": ["electivire", "electivire", "electivire"]}
+{"fingerprint": "48b26cf48fb72b67dcc1271990f9dc64a5fc4e197763fa5217e9eb1c1841c252", "id": "p086", "joint_sets": true, "oracle": "azelf", "seconds": 93.182, "votes": ["azelf", "azelf", "azelf"]}

@@ -1049,9 +1049,12 @@ Latios-Mega), p083 (Darkrai still up to fainted), and p086 (Mewtwo still
 up to fainted). Every position's battle tag changed from the synthetic
 tag to the recorded tag. A later fix keeps an opponent switch that has
 no `[from]` tag, so p083 now ends on Accelgor and p086 now ends on
-Pangoro. Those two joint-oracle labels were recomputed: p083 is
-`luvdisc` and p086 is `emolga`. Each oracle row stores a fingerprint of
-the rebuilt state and the sampler mode. A non-joint sweep fails until
+Pangoro. A later boundary stops at the first replacement switch after
+`|upkeep|`, so those opponent replacements stay hidden. The recomputed
+joint-oracle labels are `electivire` for p083 and `azelf` for p086.
+Each oracle row stores a fingerprint of the rebuilt state and the
+sampler mode. `--limit` recomputes only the requested positions and
+keeps the other current rows. A non-joint sweep fails until
 `oracle.jsonl` is regenerated with current fingerprints.
 
 `data/suite/oracle-joint.jsonl` regenerates the majority oracle with
