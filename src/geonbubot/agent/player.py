@@ -76,8 +76,8 @@ class GeonbuPlayer(Player):
             WorldPool(workers=pool_workers) if engine_available() and search_ms > 0 else None
         )
         self.policy_weight = 0.0
-        self.world_ms = 400
-        self.search_worlds = 12
+        self.world_ms = 800
+        self.search_worlds = 4
         self.hidden_teams = False
         self.joint_sets = joint_sets
         self.switch_prior = False

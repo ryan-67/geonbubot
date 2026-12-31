@@ -243,6 +243,7 @@ async def _play_local(
             log_level=30,
         )
         player.world_ms = 400
+        player.search_worlds = 12
         player.learn = learn
         return player
 
@@ -265,6 +266,7 @@ async def _play_local(
             log_level=30,
         )
         rival.world_ms = 400
+        rival.search_worlds = 12
         rival.learn = False
         return rival
 
@@ -347,6 +349,7 @@ async def _challenge_foul_play(websocket_url: str, games: int, logs: Path, learn
         log_level=30,
     )
     player.world_ms = 400
+    player.search_worlds = 12
     player.learn = learn
     player._save_replays = str(logs)
     try:

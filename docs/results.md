@@ -1029,5 +1029,61 @@ seconds per position.
 Visit share weights each world's root visits by that world's sample
 probability and picks the largest share. On every shape the provisional
 agreement with the non-joint oracle was lower than the score average.
-Live search stays at 12 × 400 ms with the score average. The suite is an
-offline comparison, and this change does not include a live budget A/B.
+Those provisional numbers are superseded by the joint-oracle rerun below.
+
+## Joint oracle, rebuilt suite, and budget confirmation
+
+The forced-switch replay had stopped at our faint, and every rebuilt
+position used the synthetic tag `battle-gen6randombattle-suite`. After
+replaying through the recorded request and restoring each row's battle
+tag, the same 150 positions were rebuilt from the same records. The
+sample itself did not change. Rebuilt state changed on all 19
+forced-switch positions: p004, p011, p018, p020, p039, p050, p053, p059,
+p069, p083, p085, p086, p089, p104, p107, p124, p128, p130, and p133.
+The opponent identity or faint status changed on p020 (Raichu to
+Latios-Mega), p083 (Darkrai still up to fainted), and p086 (Mewtwo still
+up to fainted). Every position's battle tag changed from the synthetic
+tag to the recorded tag.
+
+`data/suite/oracle-joint.jsonl` regenerates the majority oracle with
+joint sets, 24 worlds at 4000 ms, and three seeds. 37 of 150 oracle
+labels differ from the earlier non-joint oracle: p012, p022, p023, p024,
+p025, p031, p036, p038, p039, p040, p041, p043, p044, p045, p062, p063,
+p068, p077, p083, p086, p090, p092, p095, p099, p101, p105, p106, p107,
+p110, p114, p115, p122, p134, p135, p139, p145, and p149.
+
+Agreement below is with `oracle-joint.jsonl`. Times are wall seconds.
+
+| Arm | Agreement | p50 s | p95 s | Mean s |
+| --- | ---: | ---: | ---: | ---: |
+| 12 × 400 ms, score average | 0.827 | 2.722 | 3.224 | 2.653 |
+| 6 × 800 ms, score average | 0.847 | 2.596 | 2.819 | 2.506 |
+| 4 × 800 ms, score average | 0.873 | 1.432 | 1.584 | 1.493 |
+| 8 × 600 ms, score average | 0.847 | 2.362 | 2.629 | 2.290 |
+| 12 × 400 ms, visit share | 0.767 | 2.752 | 3.219 | 2.671 |
+| 6 × 800 ms, visit share | 0.820 | 2.596 | 2.818 | 2.580 |
+| 4 × 800 ms, visit share | 0.840 | 1.424 | 1.559 | 1.381 |
+| 8 × 600 ms, visit share | 0.813 | 2.327 | 2.636 | 2.272 |
+
+The seed comparison at 12 × 400 ms agreed with the joint oracle on 0.800
+of positions both without the turn and with it. The two seeds chose
+different moves on 8 positions. The live seed stays `battle_tag:key`.
+Visit share agreed less often than the score average on every shape.
+
+[Budget games in play order](results/budget-4x800.csv) · [Main confirmation in play order](results/main-confirm-100.csv)
+
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 12 × 400 ms | Foul Play | 100 | 45 | 55 | 0.450 | 0.356–0.548 | 86.8 | 2.046 | 2.206 |
+| 4 × 800 ms | Foul Play | 100 | 58 | 42 | 0.580 | 0.482–0.672 | 76.8 | 1.180 | 1.287 |
+| `main` joint sets, 12 × 400 ms | Foul Play | 100 | 46 | 54 | 0.460 | 0.366–0.557 | 98.0 | 2.045 | 2.230 |
+
+The budget session alternated 12 × 400 ms and 4 × 800 ms, one game at a
+time, with joint sets on, against Foul Play at `8f541f80` with
+`--search-time-ms 800 --search-parallelism 2 --search-threads 1`.
+4 × 800 ms won 13 more games, and its mean game p95 decision time was
+lower. The gate was at least 8 extra wins with no p95 regression, so
+live search is now 4 worlds at 800 ms. The separate 100-game
+confirmation of `main` went 46-54. That does not hold above 0.55, so the
+earlier 57-43 remains competitive with Foul Play and is not a claim that
+this build beats it. No public ladder games were played.

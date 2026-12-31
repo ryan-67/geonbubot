@@ -242,5 +242,6 @@ def _player(websocket_url: str, record_dir: Path, opponent: str, workers: int) -
         pool_workers=workers,
     )
     player.world_ms = 400
+    player.search_worlds = 12
     player.record_opponent = opponent
     return player
