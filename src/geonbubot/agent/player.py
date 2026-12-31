@@ -65,6 +65,7 @@ class GeonbuPlayer(Player):
         record_dir: Path | None = Path("data/games"),
         pool_workers: int | None = None,
         joint_sets: bool = True,
+        sample_teams: bool = False,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -79,7 +80,8 @@ class GeonbuPlayer(Player):
         self.world_ms = 800
         self.search_worlds = 4
         self.hidden_teams = False
-        self.joint_sets = joint_sets
+        self.joint_sets = joint_sets or sample_teams
+        self.sample_teams = sample_teams
         self.switch_prior = False
         self.early_hazard = False
         self.hazard_stay = False
@@ -151,6 +153,7 @@ class GeonbuPlayer(Player):
             world_ms=self.world_ms,
             hidden_teams=self.hidden_teams,
             joint_sets=self.joint_sets,
+            sample_teams=self.sample_teams,
             switch_prior=self.switch_prior,
             visits_record=visits,
             setup_weight=0.0,

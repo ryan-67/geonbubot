@@ -1528,3 +1528,34 @@ def test_pad_does_not_repeat_a_base_species_forme() -> None:
     assert "landorustherian" not in ids
     bases = [_base_species(name) for name in revealed]
     assert len(bases) == len(set(bases))
+
+
+def test_unseen_team_conditions_on_a_revealed_stone_holder() -> None:
+    import poke_engine
+
+    from geonbubot.engine.native import _base_species, _is_mega_stone, _world_plans, engine_move_id
+
+    snapshot = load_sets()
+    battle = _battle()
+    foe = battle.opponent_active_pokemon
+    foe.species, foe.level, foe.item, foe.moves = "manectric", 78, "unknown_item", {}
+    battle.opponent_team["old"] = _mon("rotomwash", 0, ("water", "electric"), ("hydropump",))
+    plans = _world_plans(battle, snapshot, 3, "", joint_sets=True)
+    for role, _, salt, sampled in plans:
+        side = _state(
+            poke_engine, battle, snapshot, "", role, salt, sampled=sampled, sample_teams=True
+        ).side_two
+        members = side.pokemon
+        assert members[0].id == "manectric" and members[0].item == "manectite"
+        assert members[1].hp == 0
+        assert len({_base_species(m.id) for m in members}) == 6
+        for bench in members[2:]:
+            assert bench.hp > 0 and not bench.mega_evolved and not _is_mega_stone(bench.item)
+            assert "electric" not in bench.types
+            assert any(
+                (s.item or "none") == bench.item
+                and s.ability == bench.ability
+                and {engine_move_id(x) for x in s.moves}
+                == {m.id for m in bench.moves if m.id != "none"}
+                for s in snapshot.full[bench.id]
+            )
