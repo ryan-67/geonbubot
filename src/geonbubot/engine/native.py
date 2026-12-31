@@ -233,6 +233,7 @@ def mcts_pick(
     seed_turn: bool = False,
     visit_share: bool = False,
     sample_teams: bool = False,
+    sampled_visits: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -244,6 +245,7 @@ def mcts_pick(
         return None
     import poke_engine
 
+    sample_teams = sample_teams or sampled_visits
     target = 1 if search_ms < 1000 else worlds
     plans = _world_plans(
         battle,
@@ -278,6 +280,7 @@ def mcts_pick(
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
         jobs.append((state, weight))
+    use_shares = sampled_visits and bool(plans) and _complete_samples(battle, snapshot, plans[0][3])
     if switch_prior and jobs:
         _apply_switch_prior(jobs, battle)
     if not jobs:
@@ -286,6 +289,7 @@ def mcts_pick(
     theirs: dict[tuple[str, bool], float] = {}
     visit_totals: dict[tuple[str, bool], int] = {}
     share_totals: dict[tuple[str, bool], float] = {}
+    samples: list[tuple[float, dict[tuple[str, bool], int]]] = []
     mass = 0.0
     if pool is not None and len(jobs) > 1:
         blobs: list[str] = []
@@ -299,6 +303,8 @@ def mcts_pick(
         pairs = pool.search(blobs, each)
         for (scores, opponent, visits, _opp_visits), weight in zip(pairs, weights, strict=True):
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
+            if use_shares and scores:
+                samples.append((weight, visits))
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
                 share_totals[key] = share_totals.get(key, 0.0) + weight * count
@@ -306,6 +312,8 @@ def mcts_pick(
         for state, weight in jobs:
             scores, opponent, visits, _opp_visits = _search_one(poke_engine, state, each)
             mass, totals, theirs = _accumulate(mass, totals, theirs, scores, opponent, weight)
+            if use_shares and scores:
+                samples.append((weight, visits))
             for key, count in visits.items():
                 visit_totals[key] = visit_totals.get(key, 0) + count
                 share_totals[key] = share_totals.get(key, 0.0) + weight * count
@@ -317,6 +325,12 @@ def mcts_pick(
         visits_record.append(dict(visit_totals))
     if opponent_record is not None:
         opponent_record.append(dict(theirs))
+    if samples:
+        # Preserve raw Q values and integer counts in the learning records.
+        # The share policy has its own units and directly selects an order.
+        policy = weighted_visit_shares(samples)
+        if policy:
+            return _forced_pass_pick(battle, max(policy, key=policy.__getitem__))
     totals = _penalize_passive(totals, theirs)
     if setup_weight > 0:
         totals = {
@@ -330,6 +344,50 @@ def mcts_pick(
     else:
         picked = max(totals, key=lambda key: totals[key])
     return _forced_pass_pick(battle, picked)
+
+
+def _complete_samples(
+    battle: object, snapshot: RandbatsSnapshot, sampled: Mapping[int, FullSet]
+) -> bool:
+    """Old snapshots and conflicting reveals use the original chooser.
+
+    The planner fills the same set of member IDs for every draw. Transformed
+    Pokémon already have a live moveset and fainted members cannot act.
+    """
+    if not snapshot.full:
+        return False
+    active = getattr(battle, "opponent_active_pokemon", None)
+    team = getattr(battle, "opponent_team", {}) or {}
+    return all(
+        mon is None
+        or getattr(mon, "fainted", False)
+        or getattr(mon, "transformed", False)
+        or id(mon) in sampled
+        for mon in (active, *team.values())
+    )
+
+
+def weighted_visit_shares(
+    worlds: list[tuple[float, dict[tuple[str, bool], int]]],
+) -> dict[tuple[str, bool], float]:
+    """Mix root policies, giving each world its probability mass.
+
+    A world can run many more iterations because it has fewer branches.
+    Normalize its counts before mixing. Systematic draws already represent
+    the generator frequencies, so their weights are equal. Drop failed
+    searches and renormalize the remaining mass.
+    """
+    policy: dict[tuple[str, bool], float] = {}
+    mass = 0.0
+    for weight, visits in worlds:
+        total = sum(visits.values())
+        if weight <= 0 or total <= 0:
+            continue
+        mass += weight
+        for action, count in visits.items():
+            if count > 0:
+                policy[action] = policy.get(action, 0.0) + weight * (count / total)
+    return {key: value / mass for key, value in policy.items()}
 
 
 def _accumulate(
