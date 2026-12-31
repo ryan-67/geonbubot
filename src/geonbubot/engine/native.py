@@ -16,10 +16,12 @@ from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from geonbubot.belief.complete import sample_sets
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
+from geonbubot.belief.teams import Member, complete_team, traits
 from geonbubot.data.sets import FullSet, RandbatsSnapshot, pinned_snapshot_dir
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.stats import compute_stats, finalize_attack, role_spreads
@@ -230,6 +232,7 @@ def mcts_pick(
     joint_sets: bool = False,
     seed_turn: bool = False,
     visit_share: bool = False,
+    sample_teams: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -243,7 +246,12 @@ def mcts_pick(
 
     target = 1 if search_ms < 1000 else worlds
     plans = _world_plans(
-        battle, snapshot, target, implied_item, joint_sets=joint_sets, seed_turn=seed_turn
+        battle,
+        snapshot,
+        target,
+        implied_item,
+        joint_sets=joint_sets or sample_teams,
+        seed_turn=seed_turn,
     )
     each = (
         max(50, world_ms)
@@ -265,6 +273,7 @@ def mcts_pick(
                 status_clocks=status_clocks,
                 parsed=parsed,
                 sampled=sampled,
+                sample_teams=sample_teams,
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
@@ -636,6 +645,7 @@ def _state(
     status_clocks: bool = True,
     parsed: _TurnParse | None = None,
     sampled: Mapping[int, FullSet] | None = None,
+    sample_teams: bool = False,
 ) -> object:
     if parsed is None:
         parsed = _parse_turn(battle)
@@ -668,6 +678,7 @@ def _state(
         status_clocks=status_clocks,
         parsed=parsed,
         sampled=sampled,
+        sample_teams=sample_teams,
     )
     if not side_one or not side_two:
         raise ValueError("mcts needs both sides")
@@ -717,6 +728,7 @@ def _party(
     status_clocks: bool = True,
     parsed: _TurnParse | None = None,
     sampled: Mapping[int, FullSet] | None = None,
+    sample_teams: bool = False,
 ) -> list[object]:
     """Party members, active first. Fainted members stay so a used Mega
     still blocks a second Mega Evolution.
@@ -777,7 +789,26 @@ def _party(
                     battle=battle,
                 )
             )
-    if pad:
+    if pad and sample_teams and snapshot.full and len(members) < 6:
+        order = [active] if active is not None else []
+        if isinstance(team, dict):
+            order.extend(mon for mon in team.values() if mon is not active)
+        known = [
+            _team_member(
+                mon, built, snapshot, battle, implied_item if mon is active else "", mega_open
+            )
+            for mon, built in zip(order, members, strict=True)
+        ]
+        rng = random.Random(f"{getattr(battle, 'battle_tag', '')}:team:{salt}")
+        for draw in complete_team(snapshot, known, 6 - len(members), rng):
+            # A stone holder enters the simulation with base stats and typing.
+            profile = traits(draw.key)
+            ident = profile.base if profile.mega else draw.key
+            hidden = _from_species(poke_engine, snapshot, ident, draw.key, draw.completion)
+            if hidden is None:
+                raise ValueError("Unsupported hidden Pokémon")
+            members.append(hidden)
+    elif pad:
         _pad_unrevealed(poke_engine, snapshot, battle, members, revealed, salt, plausible=plausible)
     if members:
         clock = None
@@ -787,6 +818,33 @@ def _party(
             poke_engine, members[0], active, battle, parsed, clock, pad=pad
         )
     return members[:6]
+
+
+def _team_member(
+    pokemon: object,
+    built: object,
+    snapshot: RandbatsSnapshot,
+    battle: object,
+    hint: str,
+    mega_open: bool,
+) -> Member:
+    """Keep the generator identity and account for roles filled by this set."""
+    level = int(getattr(built, "level", 0))
+    if getattr(pokemon, "transformed", False):
+        return Member("ditto", level, "imposter", frozenset({"transform"}))
+    live = live_species(pokemon, battle)
+    key = (
+        live
+        if _is_mega_species(live)
+        else belief_set_key(snapshot, pokemon, implied_item=hint, mega_open=mega_open)
+    )
+    if key not in _pokedex():
+        key = _base_species(live)
+    # A spent hazard move may no longer be among the engine's enabled slots.
+    moves = frozenset(normalize_name(m.id) for m in getattr(built, "moves", ())) | frozenset(
+        normalize_name(str(getattr(m, "id", ""))) for m in _move_values(pokemon)
+    )
+    return Member(key, level, normalize_name(str(getattr(built, "ability", ""))), moves)
 
 
 def _pokemon(
@@ -1478,20 +1536,36 @@ def _assign_pad_mega(
         members[index] = built
 
 
+@lru_cache(maxsize=1024)
+def _initial_pp(move: str) -> int:
+    from poke_env.battle import Move
+
+    return int(Move(move, gen=6).max_pp)
+
+
 def _from_species(
     poke_engine: object,
     snapshot: RandbatsSnapshot,
     species: str,
     set_key: str | None = None,
+    completion: FullSet | None = None,
 ) -> object | None:
     bases = _pokedex_bases(species)
     if bases is None:
         return None
     lookup = set_key or species
-    role = _heaviest_role(snapshot, lookup)
-    moves = [(name, 16) for name in _role_move_names(snapshot, lookup, role)[:4]] or [
-        ("tackle", 16)
-    ]
+    if completion is not None:
+        role: str | None = completion.role
+        moves = [(engine_move_id(name), _initial_pp(name)) for name in completion.moves]
+        ability = completion.ability
+        item = completion.item or "none"
+    else:
+        role = _heaviest_role(snapshot, lookup)
+        moves = [(name, 16) for name in _role_move_names(snapshot, lookup, role)[:4]] or [
+            ("tackle", 16)
+        ]
+        ability = _ability(None, snapshot, lookup, role)
+        item = _item(None, "", snapshot, lookup, role)
     level, evs, ivs = role_spreads(snapshot, lookup, role, tuple(name for name, _pp in moves))
     evs, ivs = finalize_attack(evs, ivs, tuple(name for name, _pp in moves))
     computed = compute_stats(bases, level=level, evs=evs, ivs=ivs)
@@ -1504,8 +1578,8 @@ def _from_species(
             base_types=types,
             hp=computed.hp,
             maxhp=max(1, computed.hp),
-            ability=_ability(None, snapshot, lookup, role),
-            item=_item(None, "", snapshot, lookup, role),
+            ability=ability,
+            item=item,
             nature="serious",
             attack=computed.atk,
             defense=computed.defn,

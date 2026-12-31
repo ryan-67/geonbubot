@@ -273,6 +273,7 @@ def world_search(
     move_id: str = "protect",
     constrain_opponent: str | None = None,
     joint_sets: bool = False,
+    sample_teams: bool = False,
 ) -> tuple[
     dict[tuple[str, bool], float],
     list[dict[str, object]],
@@ -287,7 +288,9 @@ def world_search(
     import poke_engine
 
     target = max(1, worlds)
-    plans = _world_plans(battle, snapshot, target, implied_item, joint_sets=joint_sets)
+    plans = _world_plans(
+        battle, snapshot, target, implied_item, joint_sets=joint_sets or sample_teams
+    )
     parsed = _parse_turn(battle)
     jobs: list[tuple[object, float]] = []
     for role, weight, salt, sampled in plans:
@@ -301,6 +304,7 @@ def world_search(
                 salt,
                 parsed=parsed,
                 sampled=sampled,
+                sample_teams=sample_teams,
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue

@@ -162,6 +162,9 @@ def arena(
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    sample_teams: Annotated[
+        bool, typer.Option(help="Sample unseen teammates and complete sets.")
+    ] = False,
 ) -> None:
     """Run the local arena. Same matchups as eval."""
     evaluate(
@@ -171,6 +174,7 @@ def arena(
         weights=weights,
         output=output,
         joint_sets=joint_sets,
+        sample_teams=sample_teams,
     )
 
 
@@ -182,6 +186,9 @@ def evaluate(
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    sample_teams: Annotated[
+        bool, typer.Option(help="Sample unseen teammates and complete sets.")
+    ] = False,
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
     url = _local_websocket(websocket)
@@ -196,7 +203,9 @@ def evaluate(
         results.append(
             asyncio.run(
                 run_match(
-                    make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
+                    make_agent=_agent_factory(
+                        search_ms, weights, joint_sets=joint_sets, sample_teams=sample_teams
+                    ),
                     make_opponent=_baseline_factory(cls),
                     opponent=name,
                     games=games,
@@ -206,7 +215,9 @@ def evaluate(
             )
         )
     text = format_results_markdown(results, search_ms=search_ms)
-    if joint_sets:
+    if sample_teams:
+        text += "\nComplete opponent team sampling enabled.\n"
+    elif joint_sets:
         text += "\nComplete opponent set sampling enabled.\n"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")
@@ -491,6 +502,7 @@ def _agent_factory(
     weights: Path | None,
     pace_s: float = 0.0,
     joint_sets: bool = True,
+    sample_teams: bool = False,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
@@ -505,6 +517,7 @@ def _agent_factory(
             net=net,
             pace_s=pace_s,
             joint_sets=joint_sets,
+            sample_teams=sample_teams,
         )
 
     return factory
