@@ -7,10 +7,14 @@ position is the majority move of three long searches.
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib.metadata
 import json
 import logging
+import os
 import random
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -27,6 +31,9 @@ SUITE_SIZE = 150
 ORACLE_WORLDS = 24
 ORACLE_WORLD_MS = 4000
 ORACLE_SEEDS = 3
+# The unit-test CI job does not install poke-engine. The oracle was built
+# with this gen6 build, so a missing install still fingerprints that version.
+PINNED_POKE_ENGINE = "0.0.48"
 
 # Named arms. Wall time depends on the worker count; the sweep records it.
 ARMS: dict[str, tuple[int, int]] = {
@@ -118,15 +125,29 @@ def _norm(name: str) -> str:
 
 
 def _request_active_name(request: object) -> str:
-    if not isinstance(request, dict):
+    mon = _request_active(request)
+    if mon is None:
         return ""
+    return str(mon.get("ident") or "").split(": ", 1)[-1]
+
+
+def _request_active(request: object) -> Mapping[str, Any] | None:
+    if not isinstance(request, dict):
+        return None
     side = request.get("side")
     if not isinstance(side, dict):
-        return ""
+        return None
     for mon in side.get("pokemon") or []:
         if isinstance(mon, dict) and mon.get("active"):
-            return str(mon.get("ident") or "").split(": ", 1)[-1]
-    return ""
+            return mon
+    return None
+
+
+def _request_active_fainted(request: object) -> bool:
+    mon = _request_active(request)
+    if mon is None:
+        return False
+    return "fnt" in str(mon.get("condition") or "")
 
 
 def rebuild_position(row: Mapping[str, Any]) -> Battle:
@@ -149,6 +170,9 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
     request = row.get("request")
     force = isinstance(request, dict) and bool(request.get("forceSwitch"))
     fainted = _request_active_name(request) if force else ""
+    # U-turn, Volt Switch, and Baton Pass ask for a replacement while the
+    # user is still alive. That switch is chosen after the request.
+    pivot = force and not _request_active_fainted(request)
     kept: list[str] = []
     seen_turn = False
     seen_faint = False
@@ -173,6 +197,22 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             and "[from]" not in line
         ):
             break
+        # Real pivot switch-ins carry [from] U-turn, Volt Switch, or Baton
+        # Pass. After the target turn, the first switch of our active slot
+        # is that replacement, whether or not [from] is present. An
+        # opponent pivot stays on the other side and remains in the log.
+        if (
+            pivot
+            and seen_turn
+            and len(parts) > 2
+            and parts[1] == "switch"
+            and parts[2].startswith(f"{side}a:")
+        ):
+            break
+        # A later turn is after this request, whether or not the
+        # replacement switch is still in the protocol.
+        if force and seen_turn and len(parts) > 2 and parts[1] == "turn":
+            break
         kept.append(line)
         battle.parse_message(parts)
         if len(parts) > 2 and parts[1] == "turn" and parts[2] == str(target):
@@ -186,8 +226,6 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
                 seen_faint = True
         if force and seen_turn and seen_faint and len(parts) > 1 and parts[1] == "upkeep":
             replacement_phase = True
-        if force and seen_turn and len(parts) > 2 and parts[1] == "turn":
-            break
     if isinstance(request, dict):
         battle.parse_request(request)
     battle.replay_log = "\n".join(kept)  # type: ignore[attr-defined]
@@ -201,8 +239,10 @@ def retained_oracle_rows(
     joint_sets: bool,
 ) -> list[dict[str, Any]]:
     """Keep oracle rows whose fingerprint still matches the full suite."""
+    digest = snapshot_hash()
     expected = {
-        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite_rows
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in suite_rows
     }
     kept: list[dict[str, Any]] = []
     for item in oracle_rows:
@@ -212,17 +252,73 @@ def retained_oracle_rows(
     return kept
 
 
-def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:
-    """Hash the rebuilt public state and the sampler mode used for an oracle row."""
+def snapshot_hash(snapshot: RandbatsSnapshot | None = None) -> str:
+    """Hash the pinned randbats files that an oracle search reads."""
+    if snapshot is None:
+        return _pinned_snapshot_hash()
+    return _hash_manifest(snapshot)
+
+
+@functools.cache
+def _pinned_snapshot_hash() -> str:
+    return _hash_manifest(default_snapshot())
+
+
+def _hash_manifest(snapshot: RandbatsSnapshot) -> str:
+    manifest = snapshot.manifest
+    parts = [manifest.sets.sha256, manifest.stats.sha256]
+    if manifest.full is not None:
+        parts.append(manifest.full.sha256)
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def poke_engine_version() -> str:
+    """Installed poke-engine version, or the pin used to build the oracle."""
+    for name in ("poke-engine", "poke_engine"):
+        try:
+            return importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return PINNED_POKE_ENGINE
+
+
+def position_fingerprint(
+    row: Mapping[str, Any],
+    *,
+    joint_sets: bool,
+    snapshot_digest: str | None = None,
+) -> str:
+    """Hash the rebuilt public state and the inputs used for an oracle row."""
     battle = rebuild_position(row)
     payload = {
         "joint_sets": joint_sets,
         "battle_tag": battle.battle_tag,
         "replay_log": getattr(battle, "replay_log", ""),
         "request": row.get("request"),
+        "oracle_worlds": ORACLE_WORLDS,
+        "oracle_world_ms": ORACLE_WORLD_MS,
+        "snapshot_hash": snapshot_digest if snapshot_digest is not None else snapshot_hash(),
+        "poke_engine": poke_engine_version(),
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode()
     return hashlib.sha256(encoded).hexdigest()
+
+
+def write_jsonl_atomic(path: Path, rows: Iterable[Mapping[str, Any]]) -> None:
+    """Replace ``path`` by writing a sibling temp file and renaming it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def search_position(

@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+import json
 from pathlib import Path
 
+import pytest
+
 from geonbubot.eval.budget_suite import (
+    PINNED_POKE_ENGINE,
     load_suite,
     majority_move,
+    poke_engine_version,
     position_fingerprint,
     rebuild_position,
     retained_oracle_rows,
     sample_positions,
     visit_lead,
+    write_jsonl_atomic,
 )
 
 SUITE = Path(__file__).resolve().parents[2] / "data" / "suite" / "positions.jsonl"
@@ -111,7 +118,7 @@ def test_limit_does_not_drop_other_current_oracle_rows() -> None:
     path = SUITE.parent / "oracle-joint.jsonl"
     for line in path.read_text().splitlines():
         if line.strip():
-            oracle.append(__import__("json").loads(line))
+            oracle.append(json.loads(line))
     kept = retained_oracle_rows(suite, oracle, joint_sets=True)
     kept_ids = {row["id"] for row in kept}
     assert "p000" in kept_ids
@@ -127,3 +134,122 @@ def test_stale_oracle_fingerprint_is_not_current() -> None:
     stale = {"id": "p083", "oracle": "electivire", "fingerprint": "before-replay-fix"}
     assert stale["fingerprint"] != current
     assert position_fingerprint(row, joint_sets=False) != current
+
+
+def test_missing_poke_engine_metadata_uses_the_pinned_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert poke_engine_version() == PINNED_POKE_ENGINE
+    row = next(item for item in load_suite(SUITE) if item["id"] == "p000")
+    stored = None
+    for line in (SUITE.parent / "oracle-joint.jsonl").read_text().splitlines():
+        item = json.loads(line)
+        if item.get("id") == "p000":
+            stored = item.get("fingerprint")
+            break
+    assert stored == position_fingerprint(row, joint_sets=True)
+
+
+def test_changing_the_engine_version_changes_the_fingerprint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = next(item for item in load_suite(SUITE) if item["id"] == "p000")
+    current = position_fingerprint(row, joint_sets=True)
+    monkeypatch.setattr(
+        "geonbubot.eval.budget_suite.poke_engine_version",
+        lambda: "0.0.0",
+    )
+    assert position_fingerprint(row, joint_sets=True) != current
+
+
+def test_changing_the_replay_cutoff_changes_the_fingerprint() -> None:
+    row = dict(next(item for item in load_suite(SUITE) if item["id"] == "p000"))
+    current = position_fingerprint(row, joint_sets=True)
+    lines = str(row["protocol"]).splitlines()
+    turn_line = f"|turn|{row['turn']}"
+    cut = lines.index(turn_line)
+    row["protocol"] = "\n".join(lines[:cut])
+    assert position_fingerprint(row, joint_sets=True) != current
+
+
+def _pivot_request(ident: str, details: str, move: str) -> dict[str, object]:
+    return {
+        "forceSwitch": [True],
+        "side": {
+            "pokemon": [
+                {
+                    "ident": ident,
+                    "details": details,
+                    "condition": "180/281",
+                    "active": True,
+                    "stats": {
+                        "atk": 200,
+                        "def": 180,
+                        "spa": 120,
+                        "spd": 160,
+                        "spe": 140,
+                    },
+                    "moves": [move],
+                    "baseAbility": "technician",
+                    "item": "lifeorb",
+                    "pokeball": "pokeball",
+                    "ability": "technician",
+                }
+            ]
+        },
+    }
+
+
+def test_pivot_force_switch_stops_before_our_replacement() -> None:
+    uturn = "|switch|p1a: Gengar|Gengar, L77, M|219/219|[from] U-turn"
+    opponent = "|switch|p2a: Swanna|Swanna, L85, F|100/100|[from] Volt Switch"
+    row = {
+        "id": "pivot",
+        "battle": "battle-gen6randombattle-pivot",
+        "side": "p1",
+        "turn": 4,
+        "protocol": "\n".join(
+            [
+                "|player|p1|replay|",
+                "|player|p2|foe|",
+                "|switch|p1a: Scizor|Scizor, L84, M|100/100",
+                "|switch|p2a: Latios|Latios, L77, M|100/100",
+                "|turn|4",
+                "|move|p2a: Latios|Volt Switch|p1a: Scizor",
+                opponent,
+                "|move|p1a: Scizor|U-turn|p2a: Swanna",
+                uturn,
+                "|turn|5",
+            ]
+        ),
+        "request": _pivot_request("p1: Scizor", "Scizor, L84, M", "uturn"),
+    }
+    battle = rebuild_position(row)
+    assert opponent in battle.replay_log
+    assert "|move|p1a: Scizor|U-turn|p2a: Swanna" in battle.replay_log
+    assert uturn not in battle.replay_log
+    assert "|turn|5" not in battle.replay_log
+
+    baton = "|switch|p1a: Gengar|Gengar, L77, M|219/219|[from] Baton Pass"
+    pass_row = dict(row)
+    pass_row["protocol"] = str(row["protocol"]).replace(
+        "|move|p1a: Scizor|U-turn|p2a: Swanna\n" + uturn,
+        "|move|p1a: Scizor|Baton Pass|p1a: Scizor\n" + baton,
+    )
+    pass_row["request"] = _pivot_request("p1: Scizor", "Scizor, L84, M", "batonpass")
+    passed = rebuild_position(pass_row)
+    assert opponent in passed.replay_log
+    assert baton not in passed.replay_log
+
+
+def test_oracle_write_replaces_the_file_atomically(tmp_path: Path) -> None:
+    path = tmp_path / "oracle.jsonl"
+    path.write_text('{"id": "old"}\n', encoding="utf-8")
+    write_jsonl_atomic(path, [{"id": "new", "oracle": "roost"}])
+    assert path.read_text(encoding="utf-8") == '{"id": "new", "oracle": "roost"}\n'
+    leftovers = [item.name for item in tmp_path.iterdir() if item.name != "oracle.jsonl"]
+    assert leftovers == []

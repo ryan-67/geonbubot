@@ -30,6 +30,8 @@ from geonbubot.eval.budget_suite import (
     retained_oracle_rows,
     sample_positions,
     search_position,
+    snapshot_hash,
+    write_jsonl_atomic,
     write_suite,
 )
 
@@ -65,48 +67,48 @@ def _oracle(limit: int, *, joint_sets: bool = False) -> None:
     suite = load_suite(SUITE)
     rows = suite[:limit] if limit else suite
     path = ORACLE_JOINT if joint_sets else ORACLE
-    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite}
+    digest = snapshot_hash()
+    expected = {
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in suite
+    }
     kept = retained_oracle_rows(suite, _load_done_rows(path), joint_sets=joint_sets)
-    path.write_text(
-        "".join(json.dumps(item, sort_keys=True) + "\n" for item in kept),
-        encoding="utf-8",
-    )
+    write_jsonl_atomic(path, kept)
     done = {str(item.get("id") or "") for item in kept}
     snapshot = default_snapshot()
     pool = WorldPool()
     try:
-        with path.open("a", encoding="utf-8") as handle:
-            for index, row in enumerate(rows, start=1):
-                if row["id"] in done:
-                    continue
-                votes: list[str] = []
-                seconds = 0.0
-                for _seed in range(ORACLE_SEEDS):
-                    move, elapsed, _visits = search_position(
-                        row,
-                        snapshot,
-                        pool,
-                        worlds=ORACLE_WORLDS,
-                        world_ms=ORACLE_WORLD_MS,
-                        joint_sets=joint_sets,
-                    )
-                    votes.append(move)
-                    seconds += elapsed
-                payload = {
-                    "id": row["id"],
-                    "votes": votes,
-                    "oracle": majority_move(votes),
-                    "seconds": round(seconds, 3),
-                    "joint_sets": joint_sets,
-                    "fingerprint": expected[str(row["id"])],
-                }
-                handle.write(json.dumps(payload, sort_keys=True) + "\n")
-                handle.flush()
-                print(
-                    f"oracle {index}/{len(rows)} {row['id']} {payload['oracle']} "
-                    f"votes={votes} seconds={seconds:.1f}",
-                    flush=True,
+        for index, row in enumerate(rows, start=1):
+            if row["id"] in done:
+                continue
+            votes: list[str] = []
+            seconds = 0.0
+            for _seed in range(ORACLE_SEEDS):
+                move, elapsed, _visits = search_position(
+                    row,
+                    snapshot,
+                    pool,
+                    worlds=ORACLE_WORLDS,
+                    world_ms=ORACLE_WORLD_MS,
+                    joint_sets=joint_sets,
                 )
+                votes.append(move)
+                seconds += elapsed
+            payload = {
+                "id": row["id"],
+                "votes": votes,
+                "oracle": majority_move(votes),
+                "seconds": round(seconds, 3),
+                "joint_sets": joint_sets,
+                "fingerprint": expected[str(row["id"])],
+            }
+            kept.append(payload)
+            write_jsonl_atomic(path, kept)
+            print(
+                f"oracle {index}/{len(rows)} {row['id']} {payload['oracle']} "
+                f"votes={votes} seconds={seconds:.1f}",
+                flush=True,
+            )
     finally:
         pool.close()
 
@@ -117,7 +119,11 @@ def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -
         rows = rows[:limit]
     oracle_path = ORACLE_JOINT if joint_sets else ORACLE
     oracle_rows = _load_done_rows(oracle_path)
-    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in rows}
+    digest = snapshot_hash()
+    expected = {
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in rows
+    }
     fresh = {
         str(item.get("id") or ""): item
         for item in oracle_rows
