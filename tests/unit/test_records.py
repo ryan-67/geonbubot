@@ -60,6 +60,35 @@ def test_timer_raw_nick_and_title_lines_hash_account_names() -> None:
     assert scrub_protocol(details) == details
 
 
+def test_rank_symbols_hash_like_the_bare_name() -> None:
+    for symbol in "~★*☆‽":
+        assert hash_name(f"{symbol}Alice") == hash_name("Alice")
+        scrubbed = scrub_protocol(f"|player|p1|Alice|1|\n|j|{symbol}Alice")
+        assert scrubbed.splitlines()[1] == f"|j|{hash_name('Alice')}"
+
+
+def test_replace_names_uses_whole_words_and_keeps_move_names() -> None:
+    ice = "|player|p1|Ice|1|\n|move|p1a: Glaceon|Ice Beam|p2a: X\n|c|Ice|Ice Beam and ice"
+    scrubbed = scrub_protocol(ice)
+    assert "|move|p1a: Glaceon|Ice Beam|p2a: X" in scrubbed
+    assert "Ice Beam" in scrubbed
+    alakazam = "|player|p1|Al|1|\n|switch|p1a: Alakazam|Alakazam, L80|100/100"
+    assert scrub_protocol(alakazam).splitlines()[1] == "|switch|p1a: Alakazam|Alakazam, L80|100/100"
+
+
+def test_rename_line_hashes_both_name_fields() -> None:
+    scrubbed = scrub_protocol("|name|Alice|bob")
+    assert scrubbed == f"|name|{hash_name('Alice')}|{hash_name('bob')}"
+    assert "Alice" not in scrubbed
+    assert "bob" not in scrubbed
+
+
+def test_scrubber_does_not_rehash_an_existing_hash() -> None:
+    once = scrub_protocol("|player|p1|Alice|1|\n|win|Alice\n|j|Alice")
+    assert scrub_protocol(once) == once
+    assert hash_name(hash_name("Alice")) == hash_name("Alice")
+
+
 def test_request_drops_the_side_name() -> None:
     cleaned = scrub_request({"side": {"name": "Alice", "id": "p1", "pokemon": []}})
     assert "name" not in cleaned["side"]

@@ -21,10 +21,12 @@ _TIE = re.compile(r"^(\|tie\|)(.+)$")
 _SIDE_LINE = frozenset({"-sidestart", "-sideend", "-swapsideconditions"})
 _JOIN = re.compile(r"^(\|[jlJL]\|)(.+)$")
 _NICK = re.compile(r"^(\|[nN]\|)(.+)$")
+_RENAME = re.compile(r"^(\|name\|)([^|]*)\|([^|]*)(.*)$")
+_HASHED = re.compile(r"^[0-9a-f]{12}$")
 _CHAT = re.compile(r"^(\|c\|)([^|]+)(\|.*)$")
 _CHAT_AT = re.compile(r"^(\|c:\|[^|]*\|)([^|]+)(\|.*)$")
 _CHAT_WORD = re.compile(r"^(\|chat\|)([^|]+)(\|.*)$")
-_RANK = " +%@&#!^$"
+_RANK = " +%@&#!^*$~★☆‽"
 _REQUESTED = re.compile(r"requested by ([^)]+)")
 _HAS_SECONDS = re.compile(r"^(\|inactive(?:off)?\|)(.+?)( has \d+ seconds)")
 
@@ -40,8 +42,11 @@ def canonical_name(name: str) -> str:
 
 
 def hash_name(name: str) -> str:
-    """Short hash of a Showdown username."""
-    digest = hashlib.sha256(f"{_NAME_SALT}{canonical_name(name)}".encode()).hexdigest()
+    """Short hash of a Showdown username. An existing hash is left unchanged."""
+    bare = canonical_name(name)
+    if _HASHED.fullmatch(bare):
+        return bare
+    digest = hashlib.sha256(f"{_NAME_SALT}{bare}".encode()).hexdigest()
     return digest[:12]
 
 
@@ -58,6 +63,13 @@ def scrub_protocol(log: str) -> str:
         ended = _WIN.match(line) or _TIE.match(line)
         if ended is not None:
             lines.append(f"{ended.group(1)}{hash_name(ended.group(2))}")
+            continue
+        rename = _RENAME.match(line)
+        if rename is not None:
+            lines.append(
+                f"{rename.group(1)}{hash_name(rename.group(2))}|"
+                f"{hash_name(rename.group(3))}{rename.group(4)}"
+            )
             continue
         joined = _JOIN.match(line) or _NICK.match(line)
         if joined is not None:
@@ -87,15 +99,23 @@ def _account_names(lines: list[str]) -> list[str]:
     for line in lines:
         player = _PLAYER.match(line)
         if player is not None and player.group(2):
-            names.append(canonical_name(player.group(2)))
+            bare = canonical_name(player.group(2))
+            if not _HASHED.fullmatch(bare):
+                names.append(bare)
     # Longest first so a short name does not clip a longer one.
     return sorted(set(names), key=len, reverse=True)
 
 
 def _replace_names(text: str, names: list[str]) -> str:
     for name in names:
-        if name:
-            text = text.replace(name, hash_name(name))
+        if not name:
+            continue
+        # Whole words only. A following capitalized word is left alone so a
+        # player named Ice does not rewrite the move name Ice Beam.
+        pattern = re.compile(
+            rf"(?i)(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])(?!(?-i: [A-Z]))"
+        )
+        text = pattern.sub(hash_name(name), text)
     return text
 
 
