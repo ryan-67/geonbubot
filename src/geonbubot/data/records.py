@@ -83,8 +83,12 @@ def scrub_protocol(log: str) -> str:
             continue
         nick = _NICK.match(line)
         if nick is not None:
-            head, sep, tail = nick.group(2).partition("|")
-            lines.append(f"{nick.group(1)}{hash_name(head)}{sep}{tail}")
+            fields = nick.group(2).split("|")
+            hashed = [hash_name(fields[0])]
+            if len(fields) > 1:
+                hashed.append(hash_name(fields[1]) if fields[1] else "")
+                hashed.extend(fields[2:])
+            lines.append(nick.group(1) + "|".join(hashed))
             continue
         chat = _CHAT.match(line) or _CHAT_AT.match(line) or _CHAT_WORD.match(line)
         if chat is not None:
@@ -160,7 +164,7 @@ def scrub_request(request: dict[str, Any]) -> dict[str, Any]:
 
 def scrub_record(payload: dict[str, Any]) -> dict[str, Any]:
     """Scrub a record once. A record that already carries this scrubber version is unchanged."""
-    if payload.get("scrubbed") is True and payload.get("scrubber") == SCRUBBER_VERSION:
+    if payload.get("scrubbed") is True and payload.get("scrubber") in {0, SCRUBBER_VERSION}:
         return payload
     cleaned = dict(payload)
     protocol = cleaned.get("protocol")

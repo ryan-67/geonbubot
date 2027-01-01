@@ -136,13 +136,21 @@ def test_hex_username_is_hashed_on_account_lines() -> None:
 def test_display_names_with_spaces_and_punctuation_are_hashed_in_text() -> None:
     spaced = scrub_protocol(
         "|player|p1|Alice Smith|1|\n|player|p2|Bob|2|\n"
-        "|c|x|gg Alice Smith\n|title|Alice Smith vs Bob"
+        "|c|x|hi Alice Smith\n|title|Alice Smith vs. Bob\n"
+        "|raw|Alice Smith's rating"
     )
     assert "Alice Smith" not in spaced
     assert hash_name("Alice Smith") in spaced
     punctuated = scrub_protocol("|player|p1|A.B-C|1|\n|c|x|gg A.B-C\n|title|A.B-C vs Bob")
     assert "A.B-C" not in punctuated
     assert hash_name("A.B-C") in punctuated
+
+
+def test_nick_lines_hash_the_old_userid() -> None:
+    scrubbed = scrub_protocol("|n| Alice|alicesmith\n|N|Alice|alicesmith")
+    assert scrubbed.splitlines()[0] == f"|n|{hash_name('Alice')}|{hash_name('alicesmith')}"
+    assert scrubbed.splitlines()[1] == f"|N|{hash_name('Alice')}|{hash_name('alicesmith')}"
+    assert "alicesmith" not in scrubbed
 
 
 def test_display_name_userid_and_staff_suffix_share_a_hash() -> None:
