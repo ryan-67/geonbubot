@@ -36,12 +36,17 @@ def record_id(battle_tag: str) -> str:
     return hashlib.sha256(battle_tag.encode()).hexdigest()[:16]
 
 
-def canonical_name(name: str) -> str:
-    """Showdown userid: strip rank and a trailing @!, then keep [a-z0-9]."""
+def display_name(name: str) -> str:
+    """Strip a rank symbol and a trailing @!, and keep the rest of the display name."""
     bare = name.lstrip(_RANK)
     if bare.endswith("@!"):
         bare = bare[:-2]
-    return "".join(ch for ch in bare.lower() if ch.isalnum())
+    return bare
+
+
+def canonical_name(name: str) -> str:
+    """Showdown userid: strip rank and a trailing @!, then keep [a-z0-9]."""
+    return "".join(ch for ch in display_name(name).lower() if ch.isalnum())
 
 
 def hash_name(name: str) -> str:
@@ -105,9 +110,11 @@ def _account_names(lines: list[str]) -> list[str]:
     for line in lines:
         player = _PLAYER.match(line)
         if player is not None and player.group(2):
-            names.append(canonical_name(player.group(2)))
+            raw = player.group(2)
+            names.append(display_name(raw))
+            names.append(canonical_name(raw))
     # Longest first so a short name does not clip a longer one.
-    return sorted(set(names), key=len, reverse=True)
+    return sorted({name for name in names if name}, key=len, reverse=True)
 
 
 def _replace_names(text: str, names: list[str]) -> str:

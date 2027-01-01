@@ -56,6 +56,14 @@ every account field. The names in those logs are random local loopback bot
 names, not ladder accounts. The suite file is left unchanged so the oracle
 fingerprints stay valid.
 
+## Legacy records
+
+`load_records` re-scrubs a legacy game record that has no scrubber marker.
+That second pass hashes the already hashed `|player|` and `|win|` names
+again. The hashes stay consistent inside one record. Do not compare those
+hashes with hashes from a newly written record. Re-sampling the suite from
+legacy records would change the fingerprints.
+
 ## Local games
 
 From this version, each finished local game writes `data/games/<hash>.json`.
