@@ -141,3 +141,20 @@ def test_unseen_moves_keep_their_starting_pp(snapshot: RandbatsSnapshot) -> None
     moves = dict(_completed_moves(foe, snapshot.full["shedinja"][0]))
     assert moves["shadowsneak"] == 48
     assert moves["swordsdance"] == 7
+
+
+def test_every_snapshot_move_has_positive_starting_pp(snapshot: RandbatsSnapshot) -> None:
+    from geonbubot.engine.native import _initial_pp
+
+    names = {move for entry in snapshot.sets for role in entry.roles for move in role.moves}
+    names.update(move for rows in snapshot.full.values() for row in rows for move in row.moves)
+    assert names
+    for name in sorted(names):
+        pp = _initial_pp(name)
+        assert isinstance(pp, int) and pp > 0
+
+
+def test_unknown_move_id_keeps_the_old_pp_fallback() -> None:
+    from geonbubot.engine.native import _initial_pp
+
+    assert _initial_pp("notamove") == 16

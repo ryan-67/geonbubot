@@ -3202,7 +3202,10 @@ def _last_move_from_log(
 def _initial_pp(move: str) -> int:
     from poke_env.battle import Move
 
-    return int(Move(move, gen=6).max_pp)
+    try:
+        return int(Move(move, gen=6).max_pp)
+    except ValueError:
+        return 16
 
 
 def _pp(move: object) -> int:
