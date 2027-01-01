@@ -110,11 +110,7 @@ def _replace_names(text: str, names: list[str]) -> str:
     for name in names:
         if not name:
             continue
-        # Whole words only. A following capitalized word is left alone so a
-        # player named Ice does not rewrite the move name Ice Beam.
-        pattern = re.compile(
-            rf"(?i)(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])(?!(?-i: [A-Z]))"
-        )
+        pattern = re.compile(rf"(?i)(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])")
         text = pattern.sub(hash_name(name), text)
     return text
 

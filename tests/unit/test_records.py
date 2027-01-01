@@ -67,13 +67,18 @@ def test_rank_symbols_hash_like_the_bare_name() -> None:
         assert scrubbed.splitlines()[1] == f"|j|{hash_name('Alice')}"
 
 
-def test_replace_names_uses_whole_words_and_keeps_move_names() -> None:
-    ice = "|player|p1|Ice|1|\n|move|p1a: Glaceon|Ice Beam|p2a: X\n|c|Ice|Ice Beam and ice"
-    scrubbed = scrub_protocol(ice)
-    assert "|move|p1a: Glaceon|Ice Beam|p2a: X" in scrubbed
-    assert "Ice Beam" in scrubbed
-    alakazam = "|player|p1|Al|1|\n|switch|p1a: Alakazam|Alakazam, L80|100/100"
-    assert scrub_protocol(alakazam).splitlines()[1] == "|switch|p1a: Alakazam|Alakazam, L80|100/100"
+def test_replace_names_hashes_whole_words_in_chat_raw_and_title() -> None:
+    ice = scrub_protocol("|player|p1|Ice|1|\n|c|x|Ice Beam")
+    assert ice.splitlines()[1] == f"|c|{hash_name('x')}|{hash_name('Ice')} Beam"
+    raw = scrub_protocol("|player|p1|Alice|1|\n|raw|Alice Smith's rating")
+    assert "Alice" not in raw
+    assert hash_name("Alice") in raw.splitlines()[1]
+    chat = scrub_protocol("|player|p1|Alice|1|\n|player|p2|Bob|2|\n|c|Bob|Alice Wins")
+    assert chat.splitlines()[2] == f"|c|{hash_name('Bob')}|{hash_name('Alice')} Wins"
+    title = scrub_protocol("|player|p1|Alice|1|\n|player|p2|Bob|2|\n|title|Alice Vs Bob")
+    assert title.splitlines()[2] == f"|title|{hash_name('Alice')} Vs {hash_name('Bob')}"
+    alakazam = scrub_protocol("|player|p1|Al|1|\n|c|x|Alakazam")
+    assert alakazam.splitlines()[1] == f"|c|{hash_name('x')}|Alakazam"
 
 
 def test_rename_line_hashes_both_name_fields() -> None:
