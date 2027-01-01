@@ -18,6 +18,7 @@ from poke_env.player import Player
 
 from geonbubot.agent.smoke import require_local_websocket
 from geonbubot.eval.elo import RateInterval, wilson_interval
+from geonbubot.eval.sprt import GAME_CAP, SprtState, sprt_decision
 
 PlayerFactory = Callable[[AccountConfiguration, ServerConfiguration], Player]
 
@@ -32,6 +33,7 @@ class MatchResult:
     losses: int
     ties: int
     interval: RateInterval
+    sprt: SprtState | None = None
 
 
 async def run_match(
@@ -72,6 +74,61 @@ async def run_match(
         losses=max(losses, 0),
         ties=ties,
         interval=wilson_interval(wins, games),
+    )
+
+
+async def run_sprt_match(
+    *,
+    make_agent: PlayerFactory,
+    make_opponent: PlayerFactory,
+    opponent: str,
+    websocket_url: str,
+    cap: int = GAME_CAP,
+    timeout_s: float = 900.0,
+) -> MatchResult:
+    """Play one game at a time until the SPRT stops or ``cap`` games finish.
+
+    A tie counts as a loss for the sequential test. The Wilson interval
+    still uses the finished game count.
+    """
+    if cap < 1:
+        raise ValueError("cap must be at least 1")
+    require_local_websocket(websocket_url)
+    logging.getLogger("poke-env").setLevel(logging.WARNING)
+    suffix = uuid.uuid4().hex[:6]
+    server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
+    agent = make_agent(AccountConfiguration(f"gbot{suffix}", None), server)
+    other = make_opponent(AccountConfiguration(f"gopp{suffix}", None), server)
+    wins = 0
+    ties = 0
+    games = 0
+    state = sprt_decision(0, 0, cap=cap)
+    try:
+        while state.decision == "continue":
+            before_wins = int(agent.n_won_battles)
+            before_ties = int(agent.n_tied_battles)
+            if games % 2 == 0:
+                await asyncio.wait_for(agent.battle_against(other, n_battles=1), timeout=timeout_s)
+            else:
+                await asyncio.wait_for(other.battle_against(agent, n_battles=1), timeout=timeout_s)
+            games += 1
+            wins = int(agent.n_won_battles)
+            ties = int(agent.n_tied_battles)
+            if wins < before_wins or ties < before_ties:
+                raise RuntimeError("battle counters moved backwards")
+            state = sprt_decision(wins, games, cap=cap)
+    finally:
+        await _stop(agent)
+        await _stop(other)
+    losses = games - wins - ties
+    return MatchResult(
+        opponent=opponent,
+        games=games,
+        wins=wins,
+        losses=max(losses, 0),
+        ties=ties,
+        interval=wilson_interval(wins, games) if games else wilson_interval(0, 1),
+        sprt=state,
     )
 
 

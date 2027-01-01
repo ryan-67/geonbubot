@@ -27,7 +27,8 @@ from geonbubot.data.probe import probe_replays, render_probe_markdown
 from geonbubot.data.replays import ReplayFetchError, fetch_replays
 from geonbubot.data.sets import FULL_URL, SetDataError, fetch_sets, load_sets, pinned_snapshot_dir
 from geonbubot.env import showdown_settings
-from geonbubot.eval.arena import format_results_markdown, run_match
+from geonbubot.eval.arena import format_results_markdown, run_match, run_sprt_match
+from geonbubot.eval.sprt import FIXED_GAMES, GAME_CAP
 from geonbubot.formats import BATTLE_FORMAT
 from geonbubot.ladder.session import play_ladder
 from geonbubot.models.net import LoadedNet, load_net, save_net
@@ -156,12 +157,16 @@ def ladder(
 
 @app.command()
 def arena(
-    games: Annotated[int, typer.Option(min=1, max=300)] = 20,
+    games: Annotated[int, typer.Option(min=1, max=400)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    promotion: Annotated[
+        str,
+        typer.Option(help="games, sprt, or fixed. sprt stops by the sequential test."),
+    ] = "games",
 ) -> None:
     """Run the local arena. Same matchups as eval."""
     evaluate(
@@ -171,43 +176,74 @@ def arena(
         weights=weights,
         output=output,
         joint_sets=joint_sets,
+        promotion=promotion,
     )
 
 
 @app.command("eval")
 def evaluate(
-    games: Annotated[int, typer.Option(min=1, max=300)] = 20,
+    games: Annotated[int, typer.Option(min=1, max=400)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    promotion: Annotated[
+        str,
+        typer.Option(help="games, sprt, or fixed. sprt stops by the sequential test."),
+    ] = "games",
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
+    if promotion not in {"games", "sprt", "fixed"}:
+        raise typer.BadParameter("promotion must be games, sprt, or fixed")
     url = _local_websocket(websocket)
     opponents = (
         ("random-legal", RandomLegalPlayer),
         ("max-damage", MaxDamagePlayer),
         ("simple-heuristics", SimpleHeuristicsPlayer),
     )
+    arm_games = FIXED_GAMES if promotion == "fixed" else games
     results = []
     for name, cls in opponents:
-        typer.echo(f"playing {games} games vs {name}")
+        if promotion == "sprt":
+            typer.echo(f"playing SPRT vs {name}, cap {GAME_CAP}")
+            results.append(
+                asyncio.run(
+                    run_sprt_match(
+                        make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
+                        make_opponent=_baseline_factory(cls),
+                        opponent=name,
+                        websocket_url=url,
+                        cap=GAME_CAP,
+                        timeout_s=900.0,
+                    )
+                )
+            )
+            continue
+        typer.echo(f"playing {arm_games} games vs {name}")
         results.append(
             asyncio.run(
                 run_match(
                     make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
                     make_opponent=_baseline_factory(cls),
                     opponent=name,
-                    games=games,
+                    games=arm_games,
                     websocket_url=url,
-                    timeout_s=max(180.0, games * 45.0),
+                    timeout_s=max(180.0, arm_games * 45.0),
                 )
             )
         )
     text = format_results_markdown(results, search_ms=search_ms)
     if joint_sets:
         text += "\nComplete opponent set sampling enabled.\n"
+    if promotion != "games":
+        text += f"\nPromotion mode: {promotion}.\n"
+        for result in results:
+            if result.sprt is not None:
+                text += (
+                    f"{result.opponent}: SPRT {result.sprt.decision} "
+                    f"after {result.sprt.games} games, llr {result.sprt.llr:.3f}.\n"
+                )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")
     typer.echo(text)
@@ -323,8 +359,22 @@ def train_league_cmd(
     websocket: Annotated[str | None, typer.Option()] = None,
     foul_play_dir: Annotated[Path, typer.Option()] = Path("/tmp/foul-play"),
     foul_play_python: Annotated[Path, typer.Option()] = Path("/tmp/fp-venv/bin/python"),
-    worlds: Annotated[int | None, typer.Option(min=1, max=24)] = None,
-    world_ms: Annotated[int | None, typer.Option(min=50, max=4000)] = None,
+    worlds: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            max=24,
+            help="Search worlds for Foul Play and local players. Unset keeps local 12.",
+        ),
+    ] = None,
+    world_ms: Annotated[
+        int | None,
+        typer.Option(
+            min=50,
+            max=4000,
+            help="Milliseconds per world for Foul Play and local players. Unset keeps local 400.",
+        ),
+    ] = None,
 ) -> None:
     """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion."""
     logs = foul_play_logs if foul_play_logs is not None else Path("data/learn/foul-play")

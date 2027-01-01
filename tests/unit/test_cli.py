@@ -39,6 +39,8 @@ def test_local_evaluation_exposes_joint_sets(command: str) -> None:
     text = _ANSI.sub("", result.stdout)
     assert "--joint-sets" in text
     assert "--no-joint-sets" in text
+    if command in {"arena", "eval"}:
+        assert "--promotion" in text
 
 
 def test_league_exposes_the_search_budget() -> None:
@@ -47,6 +49,8 @@ def test_league_exposes_the_search_budget() -> None:
     text = _ANSI.sub("", result.stdout)
     assert "--worlds" in text
     assert "--world-ms" in text
+    assert "local 12" in text
+    assert "local 400" in text
 
 
 def test_data_commands_document_their_options() -> None:

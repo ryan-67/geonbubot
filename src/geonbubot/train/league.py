@@ -179,11 +179,34 @@ def run_league(
         if champion_fp is None:
             champion_fp = wilson_interval(41, 100)
         heuristic = asyncio.run(
-            _play_local(websocket_url, games, opponent="heuristic", learn=False)
+            _play_local(
+                websocket_url,
+                games,
+                opponent="heuristic",
+                learn=False,
+                worlds=worlds,
+                world_ms=world_ms,
+            )
         )
-        mirror = asyncio.run(_play_local(websocket_url, games, opponent="self", learn=False))
+        mirror = asyncio.run(
+            _play_local(
+                websocket_url,
+                games,
+                opponent="self",
+                learn=False,
+                worlds=worlds,
+                world_ms=world_ms,
+            )
+        )
         head = asyncio.run(
-            _play_local(websocket_url, compare_games, opponent="champion", learn=True)
+            _play_local(
+                websocket_url,
+                compare_games,
+                opponent="champion",
+                learn=True,
+                worlds=worlds,
+                world_ms=world_ms,
+            )
         )
         head_interval = wilson_interval(head[0], head[1])
         promoted = should_promote(head_interval, fp_interval, champion_fp)
@@ -230,11 +253,21 @@ def _write_cycle(
 
 
 async def _play_local(
-    websocket_url: str, games: int, *, opponent: str, learn: bool
+    websocket_url: str,
+    games: int,
+    *,
+    opponent: str,
+    learn: bool,
+    worlds: int | None = None,
+    world_ms: int | None = None,
 ) -> tuple[int, int]:
     if games < 1:
         return 0, 0
     snapshot = load_sets()
+    # Unset flags keep the legacy local budget. The Foul Play challenge uses
+    # the live default unless the same flags are set.
+    local_worlds = 12 if worlds is None else worlds
+    local_world_ms = 400 if world_ms is None else world_ms
 
     def agent(account: AccountConfiguration, server: ServerConfiguration) -> GeonbuPlayer:
         player = GeonbuPlayer(
@@ -246,9 +279,8 @@ async def _play_local(
             max_concurrent_battles=1,
             log_level=30,
         )
-        # Legacy local budget. The Foul Play challenge uses the live default.
-        player.world_ms = 400
-        player.search_worlds = 12
+        player.world_ms = local_world_ms
+        player.search_worlds = local_worlds
         player.learn = learn
         return player
 
@@ -270,8 +302,8 @@ async def _play_local(
             max_concurrent_battles=1,
             log_level=30,
         )
-        rival.world_ms = 400
-        rival.search_worlds = 12
+        rival.world_ms = local_world_ms
+        rival.search_worlds = local_worlds
         rival.learn = False
         return rival
 

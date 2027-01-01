@@ -4,6 +4,26 @@ Worker counts are written next to a result when the run recorded them.
 Older Foul Play rows below do not record a worker count. The live default
 is now 4 worlds at 800 ms. A 12 × 400 ms search is legacy.
 
+## Promotion rule
+
+A challenger is promoted only after a Foul Play match that uses one of
+these two modes. This replaces the earlier screen of at least 8 extra
+wins over 100 games.
+
+- Sequential test. Play one game at a time, up to 400 games per arm.
+  The test is an SPRT of the challenger's win rate: `p0 = 0.50`,
+  `p1 = 0.56`, `alpha = 0.05`, `beta = 0.05`. Stop and accept the
+  challenger when the log-likelihood ratio reaches
+  `ln((1 - beta) / alpha)`. Stop and reject it when the ratio reaches
+  `ln(beta / (1 - alpha))`. If neither bound is crossed by 400 games,
+  the challenger is not promoted. A tie counts as a loss for this test.
+- Fixed mode. Play 200 games per arm and report the win rate and the
+  Wilson interval. This mode does not promote by itself.
+
+`geonbubot eval --promotion sprt` and `geonbubot eval --promotion fixed`
+run those modes on the local baselines. The Foul Play promotion match
+uses the same stopping rule.
+
 Date: 2026-12-16. This table is a 0 ms search run of 20 games. The
 checkpoint file has since been replaced by the behavior-cloning fit described
 in `docs/model-card.md` (80,745 rows, holdout top-1 0.2018, holdout top-3
@@ -1120,6 +1140,11 @@ confirmation, and its decision times were higher. It is not much weaker
 on wins. It is a compute-matched result only in worker count: Foul Play
 used two search processes, and this arm used two search workers. No
 public ladder games were played.
+
+The two 4 × 800 ms Foul Play samples together are 58 + 48 = 106 wins in
+200 games, a win rate of 0.530 and a Wilson 95% interval of
+0.461–0.598. That pooled interval includes 0.50. It does not show that
+4 × 800 ms beats Foul Play.
 
 ## Time scaling, not compute-matched
 

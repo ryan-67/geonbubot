@@ -12,6 +12,7 @@ from geonbubot.eval.budget_suite import (
     retained_oracle_rows,
     sample_positions,
     visit_lead,
+    write_jsonl_atomic,
 )
 
 SUITE = Path(__file__).resolve().parents[2] / "data" / "suite" / "positions.jsonl"
@@ -127,3 +128,81 @@ def test_stale_oracle_fingerprint_is_not_current() -> None:
     stale = {"id": "p083", "oracle": "electivire", "fingerprint": "before-replay-fix"}
     assert stale["fingerprint"] != current
     assert position_fingerprint(row, joint_sets=False) != current
+
+
+def test_changing_the_replay_cutoff_changes_the_fingerprint() -> None:
+    row = dict(next(item for item in load_suite(SUITE) if item["id"] == "p000"))
+    current = position_fingerprint(row, joint_sets=True)
+    lines = str(row["protocol"]).splitlines()
+    turn_line = f"|turn|{row['turn']}"
+    cut = lines.index(turn_line)
+    row["protocol"] = "\n".join(lines[:cut])
+    assert position_fingerprint(row, joint_sets=True) != current
+
+
+def test_pivot_force_switch_stops_before_our_replacement() -> None:
+    row = {
+        "id": "pivot",
+        "battle": "battle-gen6randombattle-pivot",
+        "side": "p1",
+        "turn": 4,
+        "protocol": "\n".join(
+            [
+                "|player|p1|replay|",
+                "|player|p2|foe|",
+                "|switch|p1a: Scizor|Scizor, L84, M|100/100",
+                "|switch|p2a: Latios|Latios, L77, M|100/100",
+                "|turn|4",
+                "|move|p1a: Scizor|U-turn|p2a: Latios",
+                "|switch|p1a: Genesect|Genesect, L72|92/221",
+                "|turn|5",
+            ]
+        ),
+        "request": {
+            "forceSwitch": [True],
+            "side": {
+                "pokemon": [
+                    {
+                        "ident": "p1: Scizor",
+                        "details": "Scizor, L84, M",
+                        "condition": "180/281",
+                        "active": True,
+                        "stats": {
+                            "atk": 200,
+                            "def": 180,
+                            "spa": 120,
+                            "spd": 160,
+                            "spe": 140,
+                        },
+                        "moves": ["uturn"],
+                        "baseAbility": "technician",
+                        "item": "lifeorb",
+                        "pokeball": "pokeball",
+                        "ability": "technician",
+                    }
+                ]
+            },
+        },
+    }
+    battle = rebuild_position(row)
+    assert "|move|p1a: Scizor|U-turn|p2a: Latios" in battle.replay_log
+    assert "|switch|p1a: Genesect|Genesect, L72|92/221" not in battle.replay_log
+    assert "|turn|5" not in battle.replay_log
+    before = position_fingerprint(row, joint_sets=True)
+    leaked = dict(row)
+    leaked["protocol"] = str(row["protocol"]).replace(
+        "|switch|p1a: Genesect|Genesect, L72|92/221\n",
+        "",
+    )
+    # The cutoff already drops the replacement, so removing it from the
+    # source protocol must not change the rebuilt fingerprint.
+    assert position_fingerprint(leaked, joint_sets=True) == before
+
+
+def test_oracle_write_replaces_the_file_atomically(tmp_path: Path) -> None:
+    path = tmp_path / "oracle.jsonl"
+    path.write_text('{"id": "old"}\n', encoding="utf-8")
+    write_jsonl_atomic(path, [{"id": "new", "oracle": "roost"}])
+    assert path.read_text(encoding="utf-8") == '{"id": "new", "oracle": "roost"}\n'
+    leftovers = [item.name for item in tmp_path.iterdir() if item.name != "oracle.jsonl"]
+    assert leftovers == []
