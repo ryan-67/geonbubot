@@ -65,7 +65,9 @@ accounts.
 
 From this version, each finished local game writes `data/games/<hash>.json`.
 The file keeps our request, the public protocol with names hashed, the chosen
-action, search scores and visits, and the outcome. Older logs that never
+action, search scores and visits, and the outcome. A record with no `scrubbed`
+field was written before the marker. Rewrite it once with the current writer
+before reuse. A record already marked `scrubbed: true` is left unchanged. Older logs that never
 stored the request cannot be backfilled. `data/games/` and `data/learn/` are
 gitignored. `geonbubot train league` fits counts from those files, the replay
 cache, and optional Foul Play HTML logs.

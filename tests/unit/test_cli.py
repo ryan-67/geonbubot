@@ -41,6 +41,7 @@ def test_local_evaluation_exposes_joint_sets(command: str) -> None:
     assert "--no-joint-sets" in text
     if command in {"arena", "eval"}:
         assert "--promotion" in text
+        assert "--infer-forms" in text
 
 
 def test_league_exposes_the_search_budget() -> None:

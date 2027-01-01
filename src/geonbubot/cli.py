@@ -163,6 +163,9 @@ def arena(
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    identity_evidence: Annotated[
+        bool, typer.Option("--infer-forms", help="Resolve Mega ambiguity and Illusion.")
+    ] = False,
     promotion: Annotated[
         str,
         typer.Option(help="games, sprt, or fixed. fixed is a 200-game screen."),
@@ -176,6 +179,7 @@ def arena(
         weights=weights,
         output=output,
         joint_sets=joint_sets,
+        identity_evidence=identity_evidence,
         promotion=promotion,
     )
 
@@ -188,6 +192,9 @@ def evaluate(
     weights: Annotated[Path | None, typer.Option()] = None,
     output: Annotated[Path, typer.Option()] = Path("docs/results.md"),
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
+    identity_evidence: Annotated[
+        bool, typer.Option("--infer-forms", help="Resolve Mega ambiguity and Illusion.")
+    ] = False,
     promotion: Annotated[
         str,
         typer.Option(help="games, sprt, or fixed. fixed is a 200-game screen."),
@@ -210,7 +217,12 @@ def evaluate(
             results.append(
                 asyncio.run(
                     run_sprt_match(
-                        make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
+                        make_agent=_agent_factory(
+                            search_ms,
+                            weights,
+                            joint_sets=joint_sets,
+                            identity_evidence=identity_evidence,
+                        ),
                         make_opponent=_baseline_factory(cls),
                         opponent=name,
                         websocket_url=url,
@@ -224,7 +236,12 @@ def evaluate(
         results.append(
             asyncio.run(
                 run_match(
-                    make_agent=_agent_factory(search_ms, weights, joint_sets=joint_sets),
+                    make_agent=_agent_factory(
+                        search_ms,
+                        weights,
+                        joint_sets=joint_sets,
+                        identity_evidence=identity_evidence,
+                    ),
                     make_opponent=_baseline_factory(cls),
                     opponent=name,
                     games=arm_games,
@@ -234,6 +251,8 @@ def evaluate(
             )
         )
     text = format_results_markdown(results, search_ms=search_ms)
+    if identity_evidence:
+        text += "\nMega and Illusion evidence enabled.\n"
     if joint_sets:
         text += "\nComplete opponent set sampling enabled.\n"
     if promotion != "games":
@@ -558,6 +577,7 @@ def _agent_factory(
     weights: Path | None,
     pace_s: float = 0.0,
     joint_sets: bool = True,
+    identity_evidence: bool = False,
 ) -> Callable[[AccountConfiguration, ServerConfiguration], Player]:
     net = load_net(weights) if weights is not None and weights.is_file() else _default_net()
 
@@ -572,6 +592,7 @@ def _agent_factory(
             net=net,
             pace_s=pace_s,
             joint_sets=joint_sets,
+            identity_evidence=identity_evidence,
         )
 
     return factory

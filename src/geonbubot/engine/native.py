@@ -16,9 +16,11 @@ from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
-from geonbubot.belief.complete import sample_sets
+from geonbubot.belief.complete import allocate_mega, matching_forms, sample_sets
+from geonbubot.belief.illusion import original_items, repair_illusion
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
 from geonbubot.data.sets import FullSet, RandbatsSnapshot, pinned_snapshot_dir
 from geonbubot.engine.bridge import engine_available
@@ -230,6 +232,7 @@ def mcts_pick(
     joint_sets: bool = False,
     seed_turn: bool = False,
     visit_share: bool = False,
+    identity_evidence: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -241,9 +244,17 @@ def mcts_pick(
         return None
     import poke_engine
 
+    if identity_evidence:
+        battle = repair_illusion(battle, snapshot, _replay_text(battle))
     target = 1 if search_ms < 1000 else worlds
     plans = _world_plans(
-        battle, snapshot, target, implied_item, joint_sets=joint_sets, seed_turn=seed_turn
+        battle,
+        snapshot,
+        target,
+        implied_item,
+        joint_sets=joint_sets,
+        seed_turn=seed_turn,
+        identity_evidence=identity_evidence,
     )
     each = (
         max(50, world_ms)
@@ -433,16 +444,24 @@ def _world_plans(
     *,
     joint_sets: bool,
     seed_turn: bool = False,
+    identity_evidence: bool = False,
 ) -> list[tuple[str | None, float, int, dict[int, FullSet]]]:
     """Draw once per revealed opponent, keyed by object for this decision only."""
     active = getattr(battle, "opponent_active_pokemon", None)
     samples: dict[int, list[FullSet]] = {}
-    if joint_sets and snapshot.full:
+    if (joint_sets or identity_evidence) and snapshot.full:
         team = getattr(battle, "opponent_team", {}) or {}
         mega_open = _mega_open(team, active)
         members = [active, *(mon for mon in team.values() if mon is not active)]
+        uncertain: dict[int, list[FullSet]] = {}
+        items = (
+            original_items(_replay_text(battle), str(getattr(battle, "player_role", "") or ""))
+            if identity_evidence
+            else {}
+        )
+        reserved = not mega_open
         for mon in members:
-            if mon is None or getattr(mon, "fainted", False) or getattr(mon, "transformed", False):
+            if mon is None or getattr(mon, "transformed", False):
                 continue
             hint = implied_item if mon is active else ""
             live = live_species(mon, battle)
@@ -452,6 +471,9 @@ def _world_plans(
                 if mega
                 else belief_set_key(snapshot, mon, implied_item=hint, mega_open=mega_open)
             )
+            if getattr(mon, "fainted", False):
+                reserved |= _is_mega_species(key)
+                continue
             # The generator records the pre-Mega ability. The simulator must
             # keep the actual current ability, including temporary changes.
             ability = getattr(mon, "ability", None)
@@ -459,21 +481,48 @@ def _world_plans(
                 ability = None
             evidence = Evidence(
                 moves=frozenset(str(getattr(m, "id", "")) for m in _move_values(mon)),
-                item=_revealed_item_name(mon),
+                item=items.get(
+                    normalize_name(str(getattr(mon, "name", "") or "")),
+                    _revealed_item_name(mon),
+                ),
                 ability=ability,
                 implied_item=hint
                 if getattr(mon, "item", None) in {"unknown_item", "unknownitem"}
                 else "",
             )
+            level = _positive(getattr(mon, "level", 0), 0)
+            options = snapshot.full.get(key, ())
+            if (
+                identity_evidence
+                and not mega
+                and any(live + suffix in snapshot.full for suffix in ("mega", "megax", "megay"))
+            ):
+                forms = matching_forms(snapshot, live, level, evidence)
+                if forms:
+                    kinds = {forme.species.endswith(("mega", "megax", "megay")) for forme in forms}
+                    if len(kinds) > 1:
+                        uncertain[id(mon)] = forms
+                        continue
+                    options = tuple(forms)
+                    reserved |= True in kinds
             draws = sample_sets(
-                snapshot.full.get(key, ()),
+                options,
                 evidence,
-                level=_positive(getattr(mon, "level", 0), 0),
+                level=level,
                 worlds=worlds,
                 seed=_sample_seed(battle, key, seed_turn),
             )
             if draws:
                 samples[id(mon)] = draws
+        if uncertain:
+            samples.update(
+                allocate_mega(
+                    uncertain,
+                    reserved=reserved,
+                    worlds=worlds,
+                    seed=str(getattr(battle, "battle_tag", "") or ""),
+                )
+            )
     # The complete draws already encode the active set probabilities. Only
     # use the role weights when the active falls back to the old model.
     roles: list[tuple[str | None, float]] = (
@@ -814,6 +863,8 @@ def _pokemon(
         set_key = belief_set_key(snapshot, pokemon, implied_item=implied_item, mega_open=mega_open)
     if completion is not None:
         role = completion.role
+        if completion.species:
+            set_key = completion.species
         moves = _completed_moves(pokemon, completion)
     else:
         moves = _moves(pokemon, snapshot, set_key, role, fill=fill and not transformed, legal=legal)
@@ -1033,7 +1084,7 @@ def _completed_moves(pokemon: object, completion: FullSet) -> list[tuple[str, in
         if move is None and name.startswith("hiddenpower"):
             move = known.get("hiddenpower")
         if not _spent(move):
-            moves.append((ident, _pp(move)))
+            moves.append((ident, _pp(move) if move is not None else _initial_pp(name)))
     return moves or [("struggle", 1)]
 
 
@@ -3145,6 +3196,13 @@ def _last_move_from_log(
     if parsed is None:
         parsed = _parse_turn(battle)
     return parsed.our_last_move if ours_side else parsed.opp_last_move
+
+
+@lru_cache(maxsize=1024)
+def _initial_pp(move: str) -> int:
+    from poke_env.battle import Move
+
+    return int(Move(move, gen=6).max_pp)
 
 
 def _pp(move: object) -> int:

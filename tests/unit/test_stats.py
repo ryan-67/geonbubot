@@ -10,6 +10,8 @@ def test_level_100_base_100_matches_the_known_value() -> None:
     # 31 IVs, 0 EVs, base 100, level 100. HP is 341. A neutral other stat is 236.
     assert gen6_stat(100, 100, 31, 0, hp=True) == 341
     assert gen6_stat(100, 100, 31, 0, hp=False) == 236
+    assert gen6_stat(1, 95, 31, 85, hp=True) == 1
+    assert gen6_stat(1, 95, 31, 85, hp=False) > 1
 
 
 def test_omitted_evs_stay_at_85_and_explicit_zero_attack_stays() -> None:
