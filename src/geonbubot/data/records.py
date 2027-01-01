@@ -18,7 +18,10 @@ _NAME_SALT = "geonbubot-record:v1:"
 _PLAYER = re.compile(r"^(\|player\|p[12]\|)([^|]*)(.*)$")
 _WIN = re.compile(r"^(\|win\|)(.+)$")
 _TIE = re.compile(r"^(\|tie\|)(.+)$")
-_SIDE = re.compile(r"(p[12]: )([^|]+)")
+_SIDE_LINE = frozenset({"-sidestart", "-sideend", "-swapsideconditions"})
+_JOIN = re.compile(r"^(\|[jlJL]\|)(.+)$")
+_CHAT = re.compile(r"^(\|c\|)([^|]+)(\|.*)$")
+_CHAT_AT = re.compile(r"^(\|c:\|[^|]*\|)([^|]+)(\|.*)$")
 
 
 def record_id(battle_tag: str) -> str:
@@ -44,8 +47,27 @@ def scrub_protocol(log: str) -> str:
         if ended is not None:
             lines.append(f"{ended.group(1)}{hash_name(ended.group(2))}")
             continue
-        lines.append(_SIDE.sub(lambda match: f"{match.group(1)}{hash_name(match.group(2))}", line))
+        joined = _JOIN.match(line)
+        if joined is not None:
+            lines.append(f"{joined.group(1)}{hash_name(joined.group(2))}")
+            continue
+        chat = _CHAT.match(line) or _CHAT_AT.match(line)
+        if chat is not None:
+            lines.append(f"{chat.group(1)}{hash_name(chat.group(2))}{chat.group(3)}")
+            continue
+        lines.append(_scrub_side_line(line))
     return "\n".join(lines)
+
+
+def _scrub_side_line(line: str) -> str:
+    """Hash the account name on a side-level line. Pokémon idents stay."""
+    parts = line.split("|")
+    if len(parts) < 3 or parts[1] not in _SIDE_LINE:
+        return line
+    side = parts[2]
+    if side.startswith("p1: ") or side.startswith("p2: "):
+        parts[2] = f"{side[:4]}{hash_name(side[4:])}"
+    return "|".join(parts)
 
 
 def scrub_request(request: dict[str, Any]) -> dict[str, Any]:

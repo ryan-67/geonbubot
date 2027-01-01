@@ -22,6 +22,21 @@ def test_protocol_hashes_player_names() -> None:
     assert hash_name("gcl77c874") in sided
 
 
+def test_pokemon_idents_are_not_hashed() -> None:
+    details = "|detailschange|p1: Steelix|Steelix-Mega, L84, M"
+    cure = "|-curestatus|p1: Sableye|par"
+    assert scrub_protocol(details) == details
+    assert scrub_protocol(cure) == cure
+
+
+def test_account_names_do_not_survive_player_or_win_lines() -> None:
+    log = "|player|p1|Alice|1|\n|win|Alice\n|j|Alice\n|c|Alice|hello"
+    scrubbed = scrub_protocol(log)
+    assert "Alice" not in scrubbed
+    assert scrubbed.splitlines()[0] == f"|player|p1|{hash_name('Alice')}|1|"
+    assert scrubbed.splitlines()[1] == f"|win|{hash_name('Alice')}"
+
+
 def test_request_drops_the_side_name() -> None:
     cleaned = scrub_request({"side": {"name": "Alice", "id": "p1", "pokemon": []}})
     assert "name" not in cleaned["side"]
