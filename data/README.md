@@ -52,9 +52,14 @@ Do not commit `data/replays/`. Do not redistribute raw replays.
 ## Position suite
 
 `data/suite/positions.jsonl` was recorded before protocol scrubbing hashed
-every account field. The names in those logs are random local loopback bot
-names, not ladder accounts. The suite file is left unchanged so the oracle
-fingerprints stay valid.
+every account field. Each suite row is marked `scrubbed: true` and
+`scrubber: 0`. `scrubber: 0` means the row was already stored and must not
+be scrubbed again. Loading the suite keeps the existing hashes, such as
+`b39469d99b54`, and the oracle fingerprints stay valid.
+
+The suite predates the scrubber. Side lines still contain the raw local
+test-bot names from those loopback games. Those names are not ladder
+accounts.
 
 ## Local games
 

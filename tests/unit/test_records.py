@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from geonbubot.data.records import hash_name, record_id, scrub_protocol, scrub_request, write_record
+from geonbubot.data.records import (
+    hash_name,
+    record_id,
+    scrub_protocol,
+    scrub_record,
+    scrub_request,
+    write_record,
+)
 from geonbubot.eval.elo import wilson_interval
 from geonbubot.train.league import should_promote
 
@@ -58,6 +65,97 @@ def test_timer_raw_nick_and_title_lines_hash_account_names() -> None:
     assert hash_name("Alice") in scrubbed
     details = "|detailschange|p1: Steelix|Steelix-Mega, L84, M"
     assert scrub_protocol(details) == details
+
+
+def test_rank_symbols_hash_like_the_bare_name() -> None:
+    for symbol in "~★*☆‽":
+        assert hash_name(f"{symbol}Alice") == hash_name("Alice")
+        scrubbed = scrub_protocol(f"|player|p1|Alice|1|\n|j|{symbol}Alice")
+        assert scrubbed.splitlines()[1] == f"|j|{hash_name('Alice')}"
+
+
+def test_replace_names_hashes_whole_words_in_chat_raw_and_title() -> None:
+    ice = scrub_protocol("|player|p1|Ice|1|\n|c|x|Ice Beam")
+    assert ice.splitlines()[1] == f"|c|{hash_name('x')}|{hash_name('Ice')} Beam"
+    raw = scrub_protocol("|player|p1|Alice|1|\n|raw|Alice Smith's rating")
+    assert "Alice" not in raw
+    assert hash_name("Alice") in raw.splitlines()[1]
+    chat = scrub_protocol("|player|p1|Alice|1|\n|player|p2|Bob|2|\n|c|Bob|Alice Wins")
+    assert chat.splitlines()[2] == f"|c|{hash_name('Bob')}|{hash_name('Alice')} Wins"
+    title = scrub_protocol("|player|p1|Alice|1|\n|player|p2|Bob|2|\n|title|Alice Vs Bob")
+    assert title.splitlines()[2] == f"|title|{hash_name('Alice')} Vs {hash_name('Bob')}"
+    alakazam = scrub_protocol("|player|p1|Al|1|\n|c|x|Alakazam")
+    assert alakazam.splitlines()[1] == f"|c|{hash_name('x')}|Alakazam"
+
+
+def test_rename_line_hashes_both_name_fields() -> None:
+    scrubbed = scrub_protocol("|name|Alice|bob")
+    assert scrubbed == f"|name|{hash_name('Alice')}|{hash_name('bob')}"
+    assert "Alice" not in scrubbed
+    assert "bob" not in scrubbed
+
+
+def test_scrubber_does_not_rehash_an_existing_hash() -> None:
+    record = {
+        "battle": "battle-gen6randombattle-1",
+        "side": "p1",
+        "protocol": "|player|p1|Alice|1|\n|win|Alice\n|j|Alice",
+    }
+    once = scrub_record(record)
+    assert scrub_record(once) == once
+    assert once["scrubbed"] is True
+
+
+def test_hex_username_is_hashed_on_account_lines() -> None:
+    name = "12ab34cd56ef"
+    log = "\n".join(
+        [
+            f"|player|p1|{name}|1|",
+            f"|win|{name}",
+            f"|j|{name}",
+            f"|-sidestart|p1: {name}|move: Stealth Rock",
+            f"|c|{name}|hi",
+            f"|title|{name} vs Bob",
+            f"|inactive|{name} has 150 seconds left.",
+            f"|name|{name}|oldid",
+        ]
+    )
+    scrubbed = scrub_protocol(log)
+    assert name not in scrubbed
+    hashed = hash_name(name)
+    assert scrubbed.splitlines()[0] == f"|player|p1|{hashed}|1|"
+    assert scrubbed.splitlines()[1] == f"|win|{hashed}"
+    assert scrubbed.splitlines()[2] == f"|j|{hashed}"
+    assert f"p1: {hashed}" in scrubbed
+    assert scrubbed.splitlines()[4].startswith(f"|c|{hashed}|")
+    assert hashed in scrubbed.splitlines()[5]
+    assert hashed in scrubbed.splitlines()[6]
+    assert scrubbed.splitlines()[7] == f"|name|{hashed}|{hash_name('oldid')}"
+
+
+def test_display_names_with_spaces_and_punctuation_are_hashed_in_text() -> None:
+    spaced = scrub_protocol(
+        "|player|p1|Alice Smith|1|\n|player|p2|Bob|2|\n"
+        "|c|x|hi Alice Smith\n|title|Alice Smith vs. Bob\n"
+        "|raw|Alice Smith's rating"
+    )
+    assert "Alice Smith" not in spaced
+    assert hash_name("Alice Smith") in spaced
+    punctuated = scrub_protocol("|player|p1|A.B-C|1|\n|c|x|gg A.B-C\n|title|A.B-C vs Bob")
+    assert "A.B-C" not in punctuated
+    assert hash_name("A.B-C") in punctuated
+
+
+def test_nick_lines_hash_the_old_userid() -> None:
+    scrubbed = scrub_protocol("|n| Alice|alicesmith\n|N|Alice|alicesmith")
+    assert scrubbed.splitlines()[0] == f"|n|{hash_name('Alice')}|{hash_name('alicesmith')}"
+    assert scrubbed.splitlines()[1] == f"|N|{hash_name('Alice')}|{hash_name('alicesmith')}"
+    assert "alicesmith" not in scrubbed
+
+
+def test_display_name_userid_and_staff_suffix_share_a_hash() -> None:
+    assert hash_name("Alice") == hash_name("alice") == hash_name("Alice@!")
+    assert hash_name("+Alice") == hash_name("Alice")
 
 
 def test_request_drops_the_side_name() -> None:

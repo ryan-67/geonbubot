@@ -23,6 +23,7 @@ from typing import Any
 
 from poke_env.battle import Battle
 
+from geonbubot.data.records import scrub_record
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.native import WorldPool, mcts_pick
 
@@ -417,7 +418,7 @@ def load_records(directory: Path) -> list[dict[str, Any]]:
     for path in sorted(directory.glob("*.json")):
         payload = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(payload, dict):
-            records.append(payload)
+            records.append(scrub_record(payload))
     return records
 
 

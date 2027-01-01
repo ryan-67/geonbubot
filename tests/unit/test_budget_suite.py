@@ -24,6 +24,19 @@ from geonbubot.eval.budget_suite import (
 SUITE = Path(__file__).resolve().parents[2] / "data" / "suite" / "positions.jsonl"
 
 
+def test_loading_the_suite_keeps_legacy_player_hashes() -> None:
+    rows = load_suite(SUITE)
+    assert rows
+    assert all(row.get("scrubbed") is True and row.get("scrubber") == 0 for row in rows)
+    first = next(row for row in rows if row["id"] == "p000")
+    assert "|player|p1|b39469d99b54|2|" in str(first["protocol"])
+    from geonbubot.data.records import scrub_record
+
+    loaded = scrub_record(first)
+    assert loaded["protocol"] == first["protocol"]
+    assert "|player|p1|b39469d99b54|2|" in str(loaded["protocol"])
+
+
 def test_majority_move_keeps_the_first_vote_on_a_tie() -> None:
     assert majority_move(["roost", "recover", "roost"]) == "roost"
     assert majority_move(["recover", "roost"]) == "recover"

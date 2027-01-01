@@ -31,7 +31,7 @@ from geonbubot.belief.observe import (
     sync_book,
 )
 from geonbubot.belief.posterior import Evidence, normalize_name, update_posterior
-from geonbubot.data.records import scrub_protocol, scrub_request, write_record
+from geonbubot.data.records import scrub_request, write_record
 from geonbubot.data.sets import RandbatsSnapshot, load_sets
 from geonbubot.engine.bridge import engine_available
 from geonbubot.engine.native import WorldPool, forget_forme_log, live_species, mcts_pick
@@ -238,7 +238,7 @@ class GeonbuPlayer(Player):
             start = html.find("|player|")
             end = html.find("</script>", start)
             if start >= 0 and end > start:
-                protocol = scrub_protocol(html[start:end])
+                protocol = html[start:end]
         won = getattr(battle, "won", None)
         write_record(
             self.record_dir,
