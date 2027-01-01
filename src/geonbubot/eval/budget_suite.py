@@ -143,6 +143,11 @@ def _request_active(request: object) -> Mapping[str, Any] | None:
     return None
 
 
+def _pivot_replacement(line: str) -> bool:
+    """True when a switch-in was caused by U-turn, Volt Switch, or Baton Pass."""
+    return "[from] U-turn" in line or "[from] Volt Switch" in line or "[from] Baton Pass" in line
+
+
 def _request_active_fainted(request: object) -> bool:
     mon = _request_active(request)
     if mon is None:
@@ -197,16 +202,17 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             and "[from]" not in line
         ):
             break
-        # Real pivot switch-ins carry [from] U-turn, Volt Switch, or Baton
-        # Pass. After the target turn, the first switch of our active slot
-        # is that replacement, whether or not [from] is present. An
-        # opponent pivot stays on the other side and remains in the log.
+        # A voluntary switch earlier in the turn has no [from], and an
+        # Eject Button switch-in carries [from] item: Eject Button. Both
+        # stay public. The pivot replacement is our switch whose [from]
+        # names U-turn, Volt Switch, or Baton Pass.
         if (
             pivot
             and seen_turn
             and len(parts) > 2
             and parts[1] == "switch"
             and parts[2].startswith(f"{side}a:")
+            and _pivot_replacement(line)
         ):
             break
         # A later turn is after this request, whether or not the

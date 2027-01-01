@@ -380,7 +380,14 @@ def train_league_cmd(
         typer.Option(help="sprt promotes only on accept. fixed is a 200-game screen."),
     ] = "sprt",
 ) -> None:
-    """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion."""
+    """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion.
+
+    SPRT mode can play up to 890 Foul Play games in one cycle. The
+    simulated average is about 362 games, roughly 8 hours, and a run
+    that reaches the cap is about 20 hours. Promotion also requires that
+    the head-to-head Wilson upper bound against the champion is at least
+    0.50.
+    """
     logs = foul_play_logs if foul_play_logs is not None else Path("data/learn/foul-play")
     if iterations <= 0:
         report = fit_league(

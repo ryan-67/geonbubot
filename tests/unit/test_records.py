@@ -17,6 +17,9 @@ def test_protocol_hashes_player_names() -> None:
     assert "Alice" not in scrubbed
     assert "Bob" not in scrubbed
     assert hash_name("Alice") in scrubbed
+    sided = scrub_protocol("|-sidestart|p2: gcl77c874|move: Sticky Web")
+    assert "gcl77c874" not in sided
+    assert hash_name("gcl77c874") in sided
 
 
 def test_request_drops_the_side_name() -> None:
@@ -87,3 +90,40 @@ def test_league_cannot_promote_without_an_sprt_accept(
     )
     assert reports[0].promoted is False
     assert reports[0].sprt_decision == "continue"
+
+
+def test_league_does_not_promote_a_clear_champion_loss(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from geonbubot.eval.sprt import SprtState
+    from geonbubot.train import league
+
+    def fake_fit(**_kwargs: object) -> league.LeagueFit:
+        return league.LeagueFit(0, 0, 0, 0)
+
+    def fake_foul_play(**_kwargs: object) -> tuple[int, int, SprtState]:
+        return 520, 890, SprtState(games=890, wins=520, llr=3.0, decision="accept")
+
+    async def fake_local(*_args: object, **kwargs: object) -> tuple[int, int]:
+        if kwargs.get("opponent") == "champion":
+            return 0, 8
+        return 8, 8
+
+    monkeypatch.setattr(league, "fit_league", fake_fit)
+    monkeypatch.setattr(league, "_play_foul_play", fake_foul_play)
+    monkeypatch.setattr(league, "_play_local", fake_local)
+    monkeypatch.setattr(league, "require_local_websocket", lambda _url: None)
+    reports = league.run_league(
+        iterations=1,
+        games=4,
+        compare_games=8,
+        websocket_url="ws://127.0.0.1:8000/showdown/websocket",
+        replay_dir=tmp_path,
+        game_dir=tmp_path,
+        foul_play_logs=tmp_path,
+        dest=tmp_path,
+        foul_play_dir=tmp_path,
+        foul_play_python=tmp_path / "python",
+    )
+    assert reports[0].sprt_decision == "accept"
+    assert reports[0].promoted is False

@@ -91,7 +91,8 @@ def test_the_chosen_cap_meets_the_realized_error_rates() -> None:
 
 
 def test_promotion_requires_an_sprt_accept() -> None:
-    assert league_promoted(mode="sprt", decision="accept")
-    assert not league_promoted(mode="sprt", decision="reject")
-    assert not league_promoted(mode="sprt", decision="cap")
-    assert not league_promoted(mode="fixed", decision="accept")
+    assert league_promoted(mode="sprt", decision="accept", head_to_head_high=0.80)
+    assert not league_promoted(mode="sprt", decision="reject", head_to_head_high=0.80)
+    assert not league_promoted(mode="sprt", decision="cap", head_to_head_high=0.80)
+    assert not league_promoted(mode="fixed", decision="accept", head_to_head_high=0.80)
+    assert not league_promoted(mode="sprt", decision="accept", head_to_head_high=0.49)

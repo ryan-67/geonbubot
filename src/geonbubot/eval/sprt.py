@@ -182,6 +182,19 @@ def smallest_cap(
     raise RuntimeError("no cap in range met the realized error rates")
 
 
-def league_promoted(*, mode: str, decision: str | None) -> bool:
-    """Promote only when the Foul Play SPRT accepts H1."""
-    return mode == "sprt" and decision == "accept"
+def league_promoted(
+    *,
+    mode: str,
+    decision: str | None,
+    head_to_head_high: float | None = None,
+) -> bool:
+    """Promote only on an SPRT accept that did not clearly lose to the champion.
+
+    A clear head-to-head loss is a Wilson upper bound below 0.50. The
+    Foul Play SPRT accept is still required.
+    """
+    if mode != "sprt" or decision != "accept":
+        return False
+    if head_to_head_high is None:
+        return False
+    return head_to_head_high >= 0.50

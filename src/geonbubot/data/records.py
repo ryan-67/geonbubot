@@ -18,6 +18,7 @@ _NAME_SALT = "geonbubot-record:v1:"
 _PLAYER = re.compile(r"^(\|player\|p[12]\|)([^|]*)(.*)$")
 _WIN = re.compile(r"^(\|win\|)(.+)$")
 _TIE = re.compile(r"^(\|tie\|)(.+)$")
+_SIDE = re.compile(r"(p[12]: )([^|]+)")
 
 
 def record_id(battle_tag: str) -> str:
@@ -43,7 +44,7 @@ def scrub_protocol(log: str) -> str:
         if ended is not None:
             lines.append(f"{ended.group(1)}{hash_name(ended.group(2))}")
             continue
-        lines.append(line)
+        lines.append(_SIDE.sub(lambda match: f"{match.group(1)}{hash_name(match.group(2))}", line))
     return "\n".join(lines)
 
 

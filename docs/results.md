@@ -6,10 +6,12 @@ is now 4 worlds at 800 ms. A 12 × 400 ms search is legacy.
 
 ## Promotion rule
 
-A challenger is promoted only when a Foul Play SPRT accepts. This
-replaces the earlier screen of at least 8 extra wins over 100 games,
-and it replaces the league Wilson gate. `should_promote` still prints
-that Wilson comparison. It does not set `promoted`.
+A challenger is promoted only when a Foul Play SPRT accepts and the
+challenger did not clearly lose the head-to-head against the current
+champion. A clear loss is a head-to-head Wilson upper bound below
+0.50. This replaces the earlier screen of at least 8 extra wins over
+100 games. `should_promote` still prints the old Wilson comparison.
+It does not set `promoted`.
 
 - Sequential test. `train league` and the Foul Play promotion match play
   one game at a time. The test is an SPRT of the challenger's win rate:
@@ -36,6 +38,12 @@ below 0.10.
 | 0.50 | 890 | 0.044 | 0.904 | 0.052 | 360.2 |
 | 0.56 | 890 | 0.902 | 0.045 | 0.053 | 363.4 |
 | 0.60 | 890 | 0.999 | 0.001 | 0.000 | 177.7 |
+
+The simulated average games to a decision at the 890 cap is 360.2 at
+`p = 0.50` and 363.4 at `p = 0.56`, about 362 games. `train league`
+SPRT mode can run up to 890 Foul Play games in one cycle. At recent
+live game times that is roughly 8 hours on average and about 20 hours
+if the match reaches the cap.
 
 `geonbubot eval --promotion sprt` uses the same cap on the local
 baselines. `geonbubot eval --promotion fixed` is the 200-game screen.

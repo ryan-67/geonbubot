@@ -246,6 +246,39 @@ def test_pivot_force_switch_stops_before_our_replacement() -> None:
     assert baton not in passed.replay_log
 
 
+def test_voluntary_switch_and_eject_button_stay_before_a_pivot_replacement() -> None:
+    voluntary = "|switch|p1a: Scizor|Scizor, L84, M|100/100"
+    eject = "|switch|p1a: Gengar|Gengar, L77, M|219/219|[from] item: Eject Button"
+    replacement = "|switch|p1a: Steelix|Steelix, L79, M|200/200|[from] U-turn"
+    row = {
+        "id": "pivot-eject",
+        "battle": "battle-gen6randombattle-pivot-eject",
+        "side": "p1",
+        "turn": 4,
+        "protocol": "\n".join(
+            [
+                "|player|p1|replay|",
+                "|player|p2|foe|",
+                "|switch|p1a: Walrein|Walrein, L88, M|100/100",
+                "|switch|p2a: Latios|Latios, L77, M|100/100",
+                "|turn|4",
+                voluntary,
+                "|move|p2a: Latios|Thunderbolt|p1a: Scizor",
+                eject,
+                "|move|p1a: Gengar|U-turn|p2a: Latios",
+                replacement,
+                "|turn|5",
+            ]
+        ),
+        "request": _pivot_request("p1: Gengar", "Gengar, L77, M", "uturn"),
+    }
+    battle = rebuild_position(row)
+    assert voluntary in battle.replay_log
+    assert eject in battle.replay_log
+    assert "|move|p1a: Gengar|U-turn|p2a: Latios" in battle.replay_log
+    assert replacement not in battle.replay_log
+
+
 def test_oracle_write_replaces_the_file_atomically(tmp_path: Path) -> None:
     path = tmp_path / "oracle.jsonl"
     path.write_text('{"id": "old"}\n', encoding="utf-8")
