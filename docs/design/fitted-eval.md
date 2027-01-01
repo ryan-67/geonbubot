@@ -1,6 +1,7 @@
 # Fitted leaf evaluation
 
-This note is a design. It does not change the live search.
+This note is a design. It does not change the live search, and it does
+not implement the fork.
 
 ## License
 
@@ -11,24 +12,42 @@ https://github.com/pmariglia/poke-engine/blob/main/LICENSE
 `generate_instructions`, and `calculate_damage`. It does not expose the
 leaf evaluation or its weights.
 
-A fitted evaluation therefore needs a fork of that MIT repository. The
-fork stays a separate repository and is installed as a wheel, the same
-way the current dependency is installed. Foul Play is GPL-3.0. This
-project does not vendor Foul Play, and the fork must not copy Foul Play
-source. The fork may keep poke-engine's own MIT notice.
+Foul Play is GPL-3.0. This project does not vendor Foul Play, and
+neither delivery below may copy Foul Play source. Both deliveries keep
+poke-engine's MIT notice.
 
-## Fork plan
+## Delivery
 
-The fork adds one evaluation weight vector. The default vector is the
-current poke-engine evaluation, so an unset vector leaves search results
-unchanged. Python passes the vector into `mcts` for each search. The
-live player keeps the default vector until a fitted vector passes the
-gates below.
+Ryan chooses one of these. This note does not pick.
+
+1. A separate fork repository under `ryan-67`, installed as a wheel the
+   same way the current dependency is installed.
+2. `third_party/poke-engine.patch` applied in CI to the pinned upstream
+   tag, with upstream's MIT notice kept beside the patch.
+
+## Step 1: expose the evaluation
+
+The first change, in whichever delivery Ryan chooses, exposes
+`evaluate(state, weights)` to Python. The default weight vector is the
+current built-in evaluation. A test checks that those default weights
+reproduce the built-in eval exactly on all 150 suite positions. The
+evaluation stays in the engine. There is no Python reimplementation.
+
+Python passes the vector into `mcts` for each search. The live player
+keeps the default vector until a fitted vector passes the gates below.
+
+## Scale
+
+The search converts a leaf score with the engine constant
+`sigmoid(x) = 1 / (1 + exp(-0.0125 * x))`, documented as tuned so that
+about 200 points is close to 1. The fit keeps that scale fixed. Either
+`k` stays `0.0125`, or the weights are normalized so only relative
+weights change. The search's exploration must not shift because the
+score units changed.
 
 The current evaluation already scores HP fraction, status, boosts on the
-active Pokemon, hazards, and screens. The fitted vector keeps those
-terms and adds the features in the next section. Each new term starts at
-weight 0, which is again the current evaluation.
+active Pokemon, hazards, and screens. Each new term starts at weight 0,
+which is again the current evaluation.
 
 ## Features
 
@@ -48,17 +67,20 @@ the difference between our side and the opponent.
   opponent against our active Pokemon. A boost is any positive Attack,
   Special Attack, or Speed stage.
 
+"Checks vs boosted threat" is precomputed per root and per Pokemon pair.
+It is never recomputed per leaf. The speed gate is that visits per turn
+stay within 10% of the current search.
+
 These features are the ones the position diagnosis named as missing
 from the shared leaf score. They are not a second search.
 
 ## Data and split
 
-The fit uses finished local games that store a battle id, a win or loss,
-and the decision requests. On this machine that is 246 games and 9,023
-decisions in `data/games`, plus 100 later Foul Play confirmation games
-and 3,718 decisions in `/tmp/fp-confirm-100-records` if those records
-are copied into the training set. The 150-position suite is a held-out
-agreement check, not training data.
+Before fitting, collect about 2,000 self-play and league games at a
+cheap budget, for example 4 worlds at 200 ms. The existing local
+records are not enough on their own: 246 games and 9,023 decisions in
+`data/games`. The 150-position suite is a held-out agreement check, not
+training data.
 
 The split is grouped by battle id. Every position from one game stays
 in train, validation, or test. Positions from the same game never cross
@@ -67,32 +89,46 @@ fit states the game count and the position count in each split.
 
 ## Fitting
 
-The target is the game outcome, not the move that was played. Each
-position is labeled 1 if that side won and 0 if it lost. The model is
-Texel-style logistic regression:
+Two targets are compared on the validation games, and the validation
+choice is the one that is fit:
 
-```
-P(win) = 1 / (1 + exp(-k * eval(position, weights)))
-```
+- A pure outcome target. Each position is labeled 1 if that side won
+  and 0 if it lost.
+- A TD(λ) blend of later search values from the same game, mixed with
+  the final outcome.
 
-`k` is fit with the weights or fixed after a validation sweep. The loss
-is log-loss plus L2 regularization on the weight delta from the default
-vector. Training uses only public information at that request. The
-search that produced the position is not rerun during the fit.
+The model is Texel-style logistic regression on the fixed eval scale.
+The loss is log-loss plus L2 regularization on the weight delta from
+the default vector. Training uses only public information at that
+request.
+
+An ablation refits only the existing evaluation terms, with the new
+features held at weight 0. The new features are kept only if they beat
+that ablation on the held-out games.
 
 ## Metrics and gates
 
 The held-out metrics are log-loss and Brier score on the test games,
 compared with the default weight vector on the same positions.
 
-- Go: held-out log-loss and Brier score both improve, and the paired
+- Go: held-out log-loss and Brier score both improve, the paired
   difference is larger than the validation noise estimated by resampling
-  games.
-- No-go: either metric fails to improve, or the fitted vector changes
-  the live default before a live gate.
+  games, and visits per turn stay within 10% of the current search.
+- No-go: either metric fails to improve, the speed gate fails, or the
+  fitted vector changes the live default before a live gate.
 
 A vector that passes the offline gate still does not become the live
 default until a Foul Play match passes the promotion rule in
-`docs/results.md`: SPRT with `p0 = 0.50`, `p1 = 0.56`, `alpha = beta =
-0.05`, and a cap of 400 games, or the fixed 200-game arm. No public
+`docs/results.md`. That rule is an SPRT with `p0 = 0.50`, `p1 = 0.56`,
+likelihood `alpha = beta = 0.05`, and a cap of 890 games. The cap is
+the smallest simulated limit with realized `alpha <= 0.05` and
+`beta <= 0.10`. At that cap, 20,000 simulated matches gave:
+
+| True win rate | Accept | Reject | Hit cap | Mean games |
+| --- | ---: | ---: | ---: | ---: |
+| 0.50 | 0.044 | 0.904 | 0.052 | 360.2 |
+| 0.56 | 0.902 | 0.045 | 0.053 | 363.4 |
+| 0.60 | 0.999 | 0.001 | 0.000 | 177.7 |
+
+The fixed 200-game arm is a screen. It does not promote. No public
 ladder games are part of this design.

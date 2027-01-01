@@ -7,6 +7,7 @@ position is the majority move of three long searches.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.metadata
 import json
@@ -196,13 +197,16 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             and "[from]" not in line
         ):
             break
+        # Real pivot switch-ins carry [from] U-turn, Volt Switch, or Baton
+        # Pass. After the target turn, the first switch of our active slot
+        # is that replacement, whether or not [from] is present. An
+        # opponent pivot stays on the other side and remains in the log.
         if (
             pivot
             and seen_turn
             and len(parts) > 2
             and parts[1] == "switch"
             and parts[2].startswith(f"{side}a:")
-            and "[from]" not in line
         ):
             break
         # A later turn is after this request, whether or not the
@@ -235,8 +239,10 @@ def retained_oracle_rows(
     joint_sets: bool,
 ) -> list[dict[str, Any]]:
     """Keep oracle rows whose fingerprint still matches the full suite."""
+    digest = snapshot_hash()
     expected = {
-        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite_rows
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in suite_rows
     }
     kept: list[dict[str, Any]] = []
     for item in oracle_rows:
@@ -248,7 +254,18 @@ def retained_oracle_rows(
 
 def snapshot_hash(snapshot: RandbatsSnapshot | None = None) -> str:
     """Hash the pinned randbats files that an oracle search reads."""
-    manifest = (snapshot or default_snapshot()).manifest
+    if snapshot is None:
+        return _pinned_snapshot_hash()
+    return _hash_manifest(snapshot)
+
+
+@functools.cache
+def _pinned_snapshot_hash() -> str:
+    return _hash_manifest(default_snapshot())
+
+
+def _hash_manifest(snapshot: RandbatsSnapshot) -> str:
+    manifest = snapshot.manifest
     parts = [manifest.sets.sha256, manifest.stats.sha256]
     if manifest.full is not None:
         parts.append(manifest.full.sha256)
@@ -265,7 +282,12 @@ def poke_engine_version() -> str:
     return PINNED_POKE_ENGINE
 
 
-def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:
+def position_fingerprint(
+    row: Mapping[str, Any],
+    *,
+    joint_sets: bool,
+    snapshot_digest: str | None = None,
+) -> str:
     """Hash the rebuilt public state and the inputs used for an oracle row."""
     battle = rebuild_position(row)
     payload = {
@@ -275,7 +297,7 @@ def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:
         "request": row.get("request"),
         "oracle_worlds": ORACLE_WORLDS,
         "oracle_world_ms": ORACLE_WORLD_MS,
-        "snapshot_hash": snapshot_hash(),
+        "snapshot_hash": snapshot_digest if snapshot_digest is not None else snapshot_hash(),
         "poke_engine": poke_engine_version(),
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode()

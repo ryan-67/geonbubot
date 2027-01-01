@@ -6,23 +6,39 @@ is now 4 worlds at 800 ms. A 12 × 400 ms search is legacy.
 
 ## Promotion rule
 
-A challenger is promoted only after a Foul Play match that uses one of
-these two modes. This replaces the earlier screen of at least 8 extra
-wins over 100 games.
+A challenger is promoted only when a Foul Play SPRT accepts. This
+replaces the earlier screen of at least 8 extra wins over 100 games,
+and it replaces the league Wilson gate. `should_promote` still prints
+that Wilson comparison. It does not set `promoted`.
 
-- Sequential test. Play one game at a time, up to 400 games per arm.
-  The test is an SPRT of the challenger's win rate: `p0 = 0.50`,
-  `p1 = 0.56`, `alpha = 0.05`, `beta = 0.05`. Stop and accept the
-  challenger when the log-likelihood ratio reaches
+- Sequential test. `train league` and the Foul Play promotion match play
+  one game at a time. The test is an SPRT of the challenger's win rate:
+  `p0 = 0.50`, `p1 = 0.56`, `alpha = 0.05`, `beta = 0.05`. Stop and
+  accept the challenger when the log-likelihood ratio reaches
   `ln((1 - beta) / alpha)`. Stop and reject it when the ratio reaches
-  `ln(beta / (1 - alpha))`. If neither bound is crossed by 400 games,
-  the challenger is not promoted. A tie counts as a loss for this test.
-- Fixed mode. Play 200 games per arm and report the win rate and the
-  Wilson interval. This mode does not promote by itself.
+  `ln(beta / (1 - alpha))`. The cap is 890 games. A match that hits the
+  cap without crossing a bound is not promoted. A tie counts as a loss
+  for this test.
+- Fixed screen. Play 200 games and report the win rate and the Wilson
+  interval. This screen does not promote.
 
-`geonbubot eval --promotion sprt` and `geonbubot eval --promotion fixed`
-run those modes on the local baselines. The Foul Play promotion match
-uses the same stopping rule.
+A 400-game cap does not realize the error rates. In 20,000 simulated
+matches at that cap, the accept rate was 0.030 at `p = 0.50` and 0.627
+at `p = 0.56`, and 34.6% of matches hit the cap. The cap of 890 is the
+smallest limit, in steps of 10, whose 20,000-trial simulation kept the
+accept rate at 0.50 at or below 0.05 and the miss rate at 0.56 at or
+below 0.10.
+
+| True win rate | Cap | Accept | Reject | Hit cap | Mean games |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.50 | 400 | 0.030 | 0.625 | 0.346 | 284.7 |
+| 0.56 | 400 | 0.627 | 0.033 | 0.341 | 285.0 |
+| 0.50 | 890 | 0.044 | 0.904 | 0.052 | 360.2 |
+| 0.56 | 890 | 0.902 | 0.045 | 0.053 | 363.4 |
+| 0.60 | 890 | 0.999 | 0.001 | 0.000 | 177.7 |
+
+`geonbubot eval --promotion sprt` uses the same cap on the local
+baselines. `geonbubot eval --promotion fixed` is the 200-game screen.
 
 Date: 2026-12-16. This table is a 0 ms search run of 20 games. The
 checkpoint file has since been replaced by the behavior-cloning fit described

@@ -5,8 +5,8 @@
 The opponent counts come from rated replay logs and from Foul Play's public
 actions. The value counts come from our own finished games. A learned score
 may nudge a close search choice. It does not replace the search. Promotion
-requires a head-to-head Wilson lower bound above 0.5 and a Foul Play interval
-that is not entirely below the champion's interval.
+requires the Foul Play SPRT to accept. The old Wilson gate is reporting only.
+The fixed 200-game mode is a screen and does not promote.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from geonbubot.belief.posterior import normalize_name
 from geonbubot.data.sets import load_sets
 from geonbubot.eval.arena import run_match
 from geonbubot.eval.elo import RateInterval, wilson_interval
+from geonbubot.eval.sprt import FIXED_GAMES, GAME_CAP, SprtState, league_promoted, sprt_decision
 from geonbubot.formats import BATTLE_FORMAT
 
 _SETUP = {
@@ -109,7 +110,7 @@ def should_promote(
     candidate_fp: RateInterval | None,
     champion_fp: RateInterval | None,
 ) -> bool:
-    """Promote only when the candidate beats the champion and holds Foul Play."""
+    """Old Wilson gate. Reporting only. It does not promote a league cycle."""
     if head_to_head.low <= 0.5:
         return False
     if candidate_fp is None or champion_fp is None:
@@ -136,6 +137,8 @@ class IterationReport:
     head_wins: int
     head_games: int
     promoted: bool
+    promotion: str
+    sprt_decision: str
     fit: LeagueFit
 
 
@@ -153,8 +156,11 @@ def run_league(
     foul_play_python: Path,
     worlds: int | None = None,
     world_ms: int | None = None,
+    promotion: str = "sprt",
 ) -> list[IterationReport]:
-    """Play a few cycles and promote only when both gates pass."""
+    """Play a few cycles and promote only when the Foul Play SPRT accepts."""
+    if promotion not in {"sprt", "fixed"}:
+        raise ValueError("promotion must be sprt or fixed")
     require_local_websocket(websocket_url)
     reports: list[IterationReport] = []
     champion_fp: RateInterval | None = None
@@ -165,7 +171,7 @@ def run_league(
             foul_play_logs=foul_play_logs if foul_play_logs.is_dir() else None,
             dest=dest,
         )
-        fp_wins, fp_games = _play_foul_play(
+        fp_wins, fp_games, sprt = _play_foul_play(
             games=games,
             websocket_url=websocket_url,
             foul_play_dir=foul_play_dir,
@@ -174,6 +180,7 @@ def run_league(
             learn=True,
             worlds=worlds,
             world_ms=world_ms,
+            promotion=promotion,
         )
         fp_interval = wilson_interval(fp_wins, fp_games) if fp_games else None
         if champion_fp is None:
@@ -209,7 +216,10 @@ def run_league(
             )
         )
         head_interval = wilson_interval(head[0], head[1])
-        promoted = should_promote(head_interval, fp_interval, champion_fp)
+        # Kept so the cycle file can still print the old Wilson comparison.
+        should_promote(head_interval, fp_interval, champion_fp)
+        decision = sprt.decision if sprt is not None else "none"
+        promoted = league_promoted(mode=promotion, decision=decision)
         reports.append(
             IterationReport(
                 iteration=iteration,
@@ -222,6 +232,8 @@ def run_league(
                 head_wins=head[0],
                 head_games=head[1],
                 promoted=promoted,
+                promotion=promotion,
+                sprt_decision=decision,
                 fit=fit,
             )
         )
@@ -246,6 +258,7 @@ def _write_cycle(
         f"self {report.self_wins}/{report.self_games}\n"
         f"head {report.head_wins}/{report.head_games} "
         f"{head_interval.low:.3f}-{head_interval.high:.3f}\n"
+        f"promotion {report.promotion} sprt {report.sprt_decision}\n"
         f"promoted {report.promoted}\n"
         f"opponent_rows {report.fit.opponent_rows} value_rows {report.fit.value_rows}\n"
     )
@@ -328,9 +341,12 @@ def _play_foul_play(
     learn: bool,
     worlds: int | None = None,
     world_ms: int | None = None,
-) -> tuple[int, int]:
-    if games < 1 or not foul_play_dir.is_dir() or not foul_play_python.is_file():
-        return 0, 0
+    promotion: str = "sprt",
+) -> tuple[int, int, SprtState | None]:
+    limit = GAME_CAP if promotion == "sprt" else FIXED_GAMES
+    if limit < 1 or not foul_play_dir.is_dir() or not foul_play_python.is_file():
+        return 0, 0, None
+    del games
     logs.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
         [
@@ -352,7 +368,7 @@ def _play_foul_play(
             "--search-threads",
             "1",
             "--run-count",
-            str(games),
+            str(limit),
             "--save-replay",
             "never",
             "--log-level",
@@ -364,9 +380,15 @@ def _play_foul_play(
     )
     try:
         time.sleep(3)
-        wins = asyncio.run(
+        wins, played, state = asyncio.run(
             _challenge_foul_play(
-                websocket_url, games, logs, learn, worlds=worlds, world_ms=world_ms
+                websocket_url,
+                limit,
+                logs,
+                learn,
+                worlds=worlds,
+                world_ms=world_ms,
+                promotion=promotion,
             )
         )
     finally:
@@ -375,7 +397,7 @@ def _play_foul_play(
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
-    return wins, games
+    return wins, played, state
 
 
 async def _challenge_foul_play(
@@ -386,7 +408,8 @@ async def _challenge_foul_play(
     *,
     worlds: int | None = None,
     world_ms: int | None = None,
-) -> int:
+    promotion: str = "sprt",
+) -> tuple[int, int, SprtState]:
     logging.getLogger("poke-env").setLevel(logging.WARNING)
     server = ServerConfiguration(websocket_url, "http://127.0.0.1:8000/")
     suffix = uuid.uuid4().hex[:6]
@@ -406,12 +429,28 @@ async def _challenge_foul_play(
         player.world_ms = world_ms
     player.learn = learn
     player._save_replays = str(logs)
+    wins = 0
+    played = 0
+    state = sprt_decision(0, 0, cap=games)
     try:
         for _game in range(games):
+            before = int(player.n_finished_battles)
             await player.send_challenges("fpguest", 1)
+            if int(player.n_finished_battles) <= before:
+                break
+            played += 1
+            wins = int(player.n_won_battles)
+            if promotion == "sprt":
+                state = sprt_decision(wins, played, cap=games)
+                if state.decision != "continue":
+                    break
+            else:
+                state = SprtState(games=played, wins=wins, llr=0.0, decision="cap")
     finally:
         await player.ps_client.stop_listening()  # type: ignore[no-untyped-call]
-    return int(player.n_won_battles)
+    if promotion == "sprt" and state.decision == "continue":
+        state = sprt_decision(wins, played, cap=max(played, 1))
+    return wins, played, state
 
 
 def _replay_logs(replay_dir: Path) -> list[str]:

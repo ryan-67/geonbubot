@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from geonbubot.data.records import hash_name, record_id, scrub_protocol, scrub_request, write_record
 from geonbubot.eval.elo import wilson_interval
 from geonbubot.train.league import should_promote
@@ -49,3 +51,39 @@ def test_promotion_needs_head_to_head_and_foul_play() -> None:
     assert should_promote(strong, hold, hold)
     assert not should_promote(weak, hold, hold)
     assert not should_promote(strong, None, hold)
+
+
+def test_league_cannot_promote_without_an_sprt_accept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from geonbubot.eval.sprt import SprtState
+    from geonbubot.train import league
+
+    def fake_fit(**_kwargs: object) -> league.LeagueFit:
+        return league.LeagueFit(0, 0, 0, 0)
+
+    def fake_foul_play(**_kwargs: object) -> tuple[int, int, SprtState]:
+        # A Wilson gate would promote this record. The SPRT has not accepted.
+        return 70, 100, SprtState(games=100, wins=70, llr=1.0, decision="continue")
+
+    async def fake_local(*_args: object, **_kwargs: object) -> tuple[int, int]:
+        return 8, 8
+
+    monkeypatch.setattr(league, "fit_league", fake_fit)
+    monkeypatch.setattr(league, "_play_foul_play", fake_foul_play)
+    monkeypatch.setattr(league, "_play_local", fake_local)
+    monkeypatch.setattr(league, "require_local_websocket", lambda _url: None)
+    reports = league.run_league(
+        iterations=1,
+        games=4,
+        compare_games=8,
+        websocket_url="ws://127.0.0.1:8000/showdown/websocket",
+        replay_dir=tmp_path,
+        game_dir=tmp_path,
+        foul_play_logs=tmp_path,
+        dest=tmp_path,
+        foul_play_dir=tmp_path,
+        foul_play_python=tmp_path / "python",
+    )
+    assert reports[0].promoted is False
+    assert reports[0].sprt_decision == "continue"

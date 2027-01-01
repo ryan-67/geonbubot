@@ -30,6 +30,7 @@ from geonbubot.eval.budget_suite import (
     retained_oracle_rows,
     sample_positions,
     search_position,
+    snapshot_hash,
     write_jsonl_atomic,
     write_suite,
 )
@@ -66,7 +67,11 @@ def _oracle(limit: int, *, joint_sets: bool = False) -> None:
     suite = load_suite(SUITE)
     rows = suite[:limit] if limit else suite
     path = ORACLE_JOINT if joint_sets else ORACLE
-    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in suite}
+    digest = snapshot_hash()
+    expected = {
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in suite
+    }
     kept = retained_oracle_rows(suite, _load_done_rows(path), joint_sets=joint_sets)
     write_jsonl_atomic(path, kept)
     done = {str(item.get("id") or "") for item in kept}
@@ -114,7 +119,11 @@ def _sweep(limit: int, *, joint_sets: bool = False, visit_share: bool = False) -
         rows = rows[:limit]
     oracle_path = ORACLE_JOINT if joint_sets else ORACLE
     oracle_rows = _load_done_rows(oracle_path)
-    expected = {str(row["id"]): position_fingerprint(row, joint_sets=joint_sets) for row in rows}
+    digest = snapshot_hash()
+    expected = {
+        str(row["id"]): position_fingerprint(row, joint_sets=joint_sets, snapshot_digest=digest)
+        for row in rows
+    }
     fresh = {
         str(item.get("id") or ""): item
         for item in oracle_rows

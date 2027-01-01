@@ -176,7 +176,37 @@ def test_changing_the_replay_cutoff_changes_the_fingerprint() -> None:
     assert position_fingerprint(row, joint_sets=True) != current
 
 
+def _pivot_request(ident: str, details: str, move: str) -> dict[str, object]:
+    return {
+        "forceSwitch": [True],
+        "side": {
+            "pokemon": [
+                {
+                    "ident": ident,
+                    "details": details,
+                    "condition": "180/281",
+                    "active": True,
+                    "stats": {
+                        "atk": 200,
+                        "def": 180,
+                        "spa": 120,
+                        "spd": 160,
+                        "spe": 140,
+                    },
+                    "moves": [move],
+                    "baseAbility": "technician",
+                    "item": "lifeorb",
+                    "pokeball": "pokeball",
+                    "ability": "technician",
+                }
+            ]
+        },
+    }
+
+
 def test_pivot_force_switch_stops_before_our_replacement() -> None:
+    uturn = "|switch|p1a: Gengar|Gengar, L77, M|219/219|[from] U-turn"
+    opponent = "|switch|p2a: Swanna|Swanna, L85, F|100/100|[from] Volt Switch"
     row = {
         "id": "pivot",
         "battle": "battle-gen6randombattle-pivot",
@@ -189,50 +219,31 @@ def test_pivot_force_switch_stops_before_our_replacement() -> None:
                 "|switch|p1a: Scizor|Scizor, L84, M|100/100",
                 "|switch|p2a: Latios|Latios, L77, M|100/100",
                 "|turn|4",
-                "|move|p1a: Scizor|U-turn|p2a: Latios",
-                "|switch|p1a: Genesect|Genesect, L72|92/221",
+                "|move|p2a: Latios|Volt Switch|p1a: Scizor",
+                opponent,
+                "|move|p1a: Scizor|U-turn|p2a: Swanna",
+                uturn,
                 "|turn|5",
             ]
         ),
-        "request": {
-            "forceSwitch": [True],
-            "side": {
-                "pokemon": [
-                    {
-                        "ident": "p1: Scizor",
-                        "details": "Scizor, L84, M",
-                        "condition": "180/281",
-                        "active": True,
-                        "stats": {
-                            "atk": 200,
-                            "def": 180,
-                            "spa": 120,
-                            "spd": 160,
-                            "spe": 140,
-                        },
-                        "moves": ["uturn"],
-                        "baseAbility": "technician",
-                        "item": "lifeorb",
-                        "pokeball": "pokeball",
-                        "ability": "technician",
-                    }
-                ]
-            },
-        },
+        "request": _pivot_request("p1: Scizor", "Scizor, L84, M", "uturn"),
     }
     battle = rebuild_position(row)
-    assert "|move|p1a: Scizor|U-turn|p2a: Latios" in battle.replay_log
-    assert "|switch|p1a: Genesect|Genesect, L72|92/221" not in battle.replay_log
+    assert opponent in battle.replay_log
+    assert "|move|p1a: Scizor|U-turn|p2a: Swanna" in battle.replay_log
+    assert uturn not in battle.replay_log
     assert "|turn|5" not in battle.replay_log
-    before = position_fingerprint(row, joint_sets=True)
-    leaked = dict(row)
-    leaked["protocol"] = str(row["protocol"]).replace(
-        "|switch|p1a: Genesect|Genesect, L72|92/221\n",
-        "",
+
+    baton = "|switch|p1a: Gengar|Gengar, L77, M|219/219|[from] Baton Pass"
+    pass_row = dict(row)
+    pass_row["protocol"] = str(row["protocol"]).replace(
+        "|move|p1a: Scizor|U-turn|p2a: Swanna\n" + uturn,
+        "|move|p1a: Scizor|Baton Pass|p1a: Scizor\n" + baton,
     )
-    # The cutoff already drops the replacement, so removing it from the
-    # source protocol must not change the rebuilt fingerprint.
-    assert position_fingerprint(leaked, joint_sets=True) == before
+    pass_row["request"] = _pivot_request("p1: Scizor", "Scizor, L84, M", "batonpass")
+    passed = rebuild_position(pass_row)
+    assert opponent in passed.replay_log
+    assert baton not in passed.replay_log
 
 
 def test_oracle_write_replaces_the_file_atomically(tmp_path: Path) -> None:

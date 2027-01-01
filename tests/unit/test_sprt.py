@@ -12,7 +12,9 @@ from geonbubot.eval.sprt import (
     P0,
     P1,
     fixed_arm_games,
+    league_promoted,
     log_likelihood_ratio,
+    simulate_sprt,
     sprt_bounds,
     sprt_decision,
 )
@@ -52,8 +54,10 @@ def test_a_long_loss_streak_rejects_the_higher_rate() -> None:
     assert state.llr <= sprt_bounds()[0]
 
 
-def test_an_even_record_stops_at_the_cap_without_accepting() -> None:
-    state = sprt_decision(GAME_CAP // 2, GAME_CAP)
+def test_a_record_inside_the_bounds_stops_at_the_cap_without_accepting() -> None:
+    # An even record at this cap has already crossed the reject bound.
+    wins = 472
+    state = sprt_decision(wins, GAME_CAP)
     assert state.decision == "cap"
     assert state.llr < sprt_bounds()[1]
     assert state.llr > sprt_bounds()[0]
@@ -68,3 +72,26 @@ def test_likelihood_uses_the_stated_rates() -> None:
 
 def test_fixed_mode_is_two_hundred_games_per_arm() -> None:
     assert fixed_arm_games("fixed") == FIXED_GAMES == 200
+
+
+def test_a_400_game_cap_misses_the_realized_error_rates() -> None:
+    null = simulate_sprt(0.50, cap=400, trials=4000, seed=7)
+    alt = simulate_sprt(0.56, cap=400, trials=4000, seed=8)
+    assert null.accept < 0.05
+    assert 1.0 - alt.accept > 0.10
+    assert null.capped > 0.20
+
+
+def test_the_chosen_cap_meets_the_realized_error_rates() -> None:
+    assert GAME_CAP == 890
+    null = simulate_sprt(P0, cap=GAME_CAP, trials=8000, seed=7)
+    alt = simulate_sprt(P1, cap=GAME_CAP, trials=8000, seed=8)
+    assert null.accept <= 0.05
+    assert 1.0 - alt.accept <= 0.10
+
+
+def test_promotion_requires_an_sprt_accept() -> None:
+    assert league_promoted(mode="sprt", decision="accept")
+    assert not league_promoted(mode="sprt", decision="reject")
+    assert not league_promoted(mode="sprt", decision="cap")
+    assert not league_promoted(mode="fixed", decision="accept")

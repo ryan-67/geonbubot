@@ -157,7 +157,7 @@ def ladder(
 
 @app.command()
 def arena(
-    games: Annotated[int, typer.Option(min=1, max=400)] = 20,
+    games: Annotated[int, typer.Option(min=1, max=890)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
@@ -165,7 +165,7 @@ def arena(
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
     promotion: Annotated[
         str,
-        typer.Option(help="games, sprt, or fixed. sprt stops by the sequential test."),
+        typer.Option(help="games, sprt, or fixed. fixed is a 200-game screen."),
     ] = "games",
 ) -> None:
     """Run the local arena. Same matchups as eval."""
@@ -182,7 +182,7 @@ def arena(
 
 @app.command("eval")
 def evaluate(
-    games: Annotated[int, typer.Option(min=1, max=400)] = 20,
+    games: Annotated[int, typer.Option(min=1, max=890)] = 20,
     search_ms: Annotated[int, typer.Option(min=0, max=10000)] = 3000,
     websocket: Annotated[str | None, typer.Option()] = None,
     weights: Annotated[Path | None, typer.Option()] = None,
@@ -190,7 +190,7 @@ def evaluate(
     joint_sets: Annotated[bool, typer.Option(help="Sample complete opponent sets.")] = True,
     promotion: Annotated[
         str,
-        typer.Option(help="games, sprt, or fixed. sprt stops by the sequential test."),
+        typer.Option(help="games, sprt, or fixed. fixed is a 200-game screen."),
     ] = "games",
 ) -> None:
     """Score the agent against random, max-damage, and simple heuristics."""
@@ -375,6 +375,10 @@ def train_league_cmd(
             help="Milliseconds per world for Foul Play and local players. Unset keeps local 400.",
         ),
     ] = None,
+    promotion: Annotated[
+        str,
+        typer.Option(help="sprt promotes only on accept. fixed is a 200-game screen."),
+    ] = "sprt",
 ) -> None:
     """Fit counts, and with ``--iterations`` play Foul Play, heuristics, and the champion."""
     logs = foul_play_logs if foul_play_logs is not None else Path("data/learn/foul-play")
@@ -403,13 +407,15 @@ def train_league_cmd(
         foul_play_python=foul_play_python,
         worlds=worlds,
         world_ms=world_ms,
+        promotion=promotion,
     )
     for cycle in cycles:
         typer.echo(
             f"iter {cycle.iteration} fp {cycle.foul_play_wins}/{cycle.foul_play_games} "
             f"sh {cycle.heuristic_wins}/{cycle.heuristic_games} "
             f"self {cycle.self_wins}/{cycle.self_games} "
-            f"head {cycle.head_wins}/{cycle.head_games} promoted {cycle.promoted} "
+            f"head {cycle.head_wins}/{cycle.head_games} "
+            f"sprt {cycle.sprt_decision} promoted {cycle.promoted} "
             f"opponent_rows {cycle.fit.opponent_rows} value_rows {cycle.fit.value_rows}"
         )
 
