@@ -20,8 +20,13 @@ _WIN = re.compile(r"^(\|win\|)(.+)$")
 _TIE = re.compile(r"^(\|tie\|)(.+)$")
 _SIDE_LINE = frozenset({"-sidestart", "-sideend", "-swapsideconditions"})
 _JOIN = re.compile(r"^(\|[jlJL]\|)(.+)$")
+_NICK = re.compile(r"^(\|[nN]\|)(.+)$")
 _CHAT = re.compile(r"^(\|c\|)([^|]+)(\|.*)$")
 _CHAT_AT = re.compile(r"^(\|c:\|[^|]*\|)([^|]+)(\|.*)$")
+_CHAT_WORD = re.compile(r"^(\|chat\|)([^|]+)(\|.*)$")
+_RANK = " +%@&#!^$"
+_REQUESTED = re.compile(r"requested by ([^)]+)")
+_HAS_SECONDS = re.compile(r"^(\|inactive(?:off)?\|)(.+?)( has \d+ seconds)")
 
 
 def record_id(battle_tag: str) -> str:
@@ -29,16 +34,23 @@ def record_id(battle_tag: str) -> str:
     return hashlib.sha256(battle_tag.encode()).hexdigest()[:16]
 
 
+def canonical_name(name: str) -> str:
+    """Drop a leading space and Showdown rank symbol."""
+    return name.lstrip(_RANK)
+
+
 def hash_name(name: str) -> str:
     """Short hash of a Showdown username."""
-    digest = hashlib.sha256(f"{_NAME_SALT}{name}".encode()).hexdigest()
+    digest = hashlib.sha256(f"{_NAME_SALT}{canonical_name(name)}".encode()).hexdigest()
     return digest[:12]
 
 
 def scrub_protocol(log: str) -> str:
     """Replace player names in a protocol log. Other lines stay."""
+    raw_lines = log.splitlines()
+    names = _account_names(raw_lines)
     lines: list[str] = []
-    for line in log.splitlines():
+    for line in raw_lines:
         player = _PLAYER.match(line)
         if player is not None:
             lines.append(f"{player.group(1)}{hash_name(player.group(2))}{player.group(3)}")
@@ -47,16 +59,55 @@ def scrub_protocol(log: str) -> str:
         if ended is not None:
             lines.append(f"{ended.group(1)}{hash_name(ended.group(2))}")
             continue
-        joined = _JOIN.match(line)
+        joined = _JOIN.match(line) or _NICK.match(line)
         if joined is not None:
             lines.append(f"{joined.group(1)}{hash_name(joined.group(2))}")
             continue
-        chat = _CHAT.match(line) or _CHAT_AT.match(line)
+        chat = _CHAT.match(line) or _CHAT_AT.match(line) or _CHAT_WORD.match(line)
         if chat is not None:
-            lines.append(f"{chat.group(1)}{hash_name(chat.group(2))}{chat.group(3)}")
+            text = _replace_names(chat.group(3), names)
+            lines.append(f"{chat.group(1)}{hash_name(chat.group(2))}{text}")
+            continue
+        if (
+            line.startswith("|inactive|")
+            or line.startswith("|inactiveoff|")
+            or line.startswith("|raw|")
+        ):
+            lines.append(_scrub_named_text(line, names))
+            continue
+        if line.startswith("|title|"):
+            lines.append(_replace_names(line, names))
             continue
         lines.append(_scrub_side_line(line))
     return "\n".join(lines)
+
+
+def _account_names(lines: list[str]) -> list[str]:
+    names: list[str] = []
+    for line in lines:
+        player = _PLAYER.match(line)
+        if player is not None and player.group(2):
+            names.append(canonical_name(player.group(2)))
+    # Longest first so a short name does not clip a longer one.
+    return sorted(set(names), key=len, reverse=True)
+
+
+def _replace_names(text: str, names: list[str]) -> str:
+    for name in names:
+        if name:
+            text = text.replace(name, hash_name(name))
+    return text
+
+
+def _scrub_named_text(line: str, names: list[str]) -> str:
+    requested = _REQUESTED.search(line)
+    if requested is not None:
+        raw = requested.group(1)
+        line = line.replace(f"requested by {raw}", f"requested by {hash_name(raw)}", 1)
+    timed = _HAS_SECONDS.match(line)
+    if timed is not None:
+        line = f"{timed.group(1)}{hash_name(timed.group(2))}{timed.group(3)}{line[timed.end() :]}"
+    return _replace_names(line, names)
 
 
 def _scrub_side_line(line: str) -> str:

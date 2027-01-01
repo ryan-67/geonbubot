@@ -279,6 +279,64 @@ def test_voluntary_switch_and_eject_button_stay_before_a_pivot_replacement() -> 
     assert replacement not in battle.replay_log
 
 
+def test_eject_button_decision_stops_before_our_replacement() -> None:
+    trigger = "|-enditem|p1a: Gengar|Eject Button"
+    replacement = "|switch|p1a: Steelix|Steelix, L79, M|200/200|[from] item: Eject Button"
+    drag = "|drag|p2a: Swanna|Swanna, L85, F|100/100"
+    row = {
+        "id": "eject-decision",
+        "battle": "battle-gen6randombattle-eject",
+        "side": "p1",
+        "turn": 4,
+        "protocol": "\n".join(
+            [
+                "|player|p1|replay|",
+                "|player|p2|foe|",
+                "|switch|p1a: Gengar|Gengar, L77, M|219/219",
+                "|switch|p2a: Latios|Latios, L77, M|100/100",
+                "|turn|4",
+                "|move|p2a: Latios|Thunderbolt|p1a: Gengar",
+                trigger,
+                drag,
+                replacement,
+                "|turn|5",
+            ]
+        ),
+        "request": _pivot_request("p1: Gengar", "Gengar, L77, M", "thunderbolt"),
+    }
+    battle = rebuild_position(row)
+    assert trigger in battle.replay_log
+    assert drag in battle.replay_log
+    assert replacement not in battle.replay_log
+    assert "|turn|5" not in battle.replay_log
+
+    voluntary = "|switch|p2a: Sableye|Sableye, L81, F|100/100"
+    side_row = dict(row)
+    side_row["side"] = "p2"
+    side_row["protocol"] = "\n".join(
+        [
+            "|player|p1|replay|",
+            "|player|p2|foe|",
+            "|switch|p1a: Latios|Latios, L77, M|100/100",
+            "|switch|p2a: Gengar|Gengar, L77, M|219/219",
+            "|turn|4",
+            voluntary,
+            "|move|p1a: Latios|Thunderbolt|p2a: Sableye",
+            "|-enditem|p2a: Sableye|Eject Button",
+            "|switch|p2a: Steelix|Steelix, L79, M|200/200|[from] item: Eject Button",
+            "|turn|5",
+        ]
+    )
+    side_row["request"] = _pivot_request("p2: Sableye", "Sableye, L81, F", "thunderbolt")
+    sided = rebuild_position(side_row)
+    assert voluntary in sided.replay_log
+    assert "|-enditem|p2a: Sableye|Eject Button" in sided.replay_log
+    assert (
+        "|switch|p2a: Steelix|Steelix, L79, M|200/200|[from] item: Eject Button"
+        not in sided.replay_log
+    )
+
+
 def test_oracle_write_replaces_the_file_atomically(tmp_path: Path) -> None:
     path = tmp_path / "oracle.jsonl"
     path.write_text('{"id": "old"}\n', encoding="utf-8")

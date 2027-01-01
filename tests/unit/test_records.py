@@ -30,11 +30,34 @@ def test_pokemon_idents_are_not_hashed() -> None:
 
 
 def test_account_names_do_not_survive_player_or_win_lines() -> None:
-    log = "|player|p1|Alice|1|\n|win|Alice\n|j|Alice\n|c|Alice|hello"
+    log = "|player|p1|Alice|1|\n|win|Alice\n|j| Alice\n|c|+Alice|hello Alice"
     scrubbed = scrub_protocol(log)
     assert "Alice" not in scrubbed
     assert scrubbed.splitlines()[0] == f"|player|p1|{hash_name('Alice')}|1|"
     assert scrubbed.splitlines()[1] == f"|win|{hash_name('Alice')}"
+    assert scrubbed.splitlines()[2] == f"|j|{hash_name('Alice')}"
+    assert hash_name("Alice") in scrubbed.splitlines()[3]
+
+
+def test_timer_raw_nick_and_title_lines_hash_account_names() -> None:
+    log = "\n".join(
+        [
+            "|player|p1|Alice|1|",
+            "|inactive|Battle timer is ON. (requested by Alice)",
+            "|inactive|Alice has 150 seconds left.",
+            "|inactiveoff|Alice turned the timer off.",
+            "|raw|Alice's rating: 1500",
+            "|n|Alice",
+            "|N|Alice",
+            "|title|Alice vs. Bob",
+            "|chat|Alice|hi Alice",
+        ]
+    )
+    scrubbed = scrub_protocol(log)
+    assert "Alice" not in scrubbed
+    assert hash_name("Alice") in scrubbed
+    details = "|detailschange|p1: Steelix|Steelix-Mega, L84, M"
+    assert scrub_protocol(details) == details
 
 
 def test_request_drops_the_side_name() -> None:

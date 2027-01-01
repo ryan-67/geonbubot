@@ -49,6 +49,13 @@ does not go backward.
 
 Do not commit `data/replays/`. Do not redistribute raw replays.
 
+## Position suite
+
+`data/suite/positions.jsonl` was recorded before protocol scrubbing hashed
+every account field. The names in those logs are random local loopback bot
+names, not ladder accounts. The suite file is left unchanged so the oracle
+fingerprints stay valid.
+
 ## Local games
 
 From this version, each finished local game writes `data/games/<hash>.json`.
