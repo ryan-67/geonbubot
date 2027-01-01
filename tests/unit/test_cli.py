@@ -41,6 +41,14 @@ def test_local_evaluation_exposes_joint_sets(command: str) -> None:
     assert "--no-joint-sets" in text
 
 
+def test_league_exposes_the_search_budget() -> None:
+    result = runner.invoke(app, ["train", "league", "--help"])
+    assert result.exit_code == 0
+    text = _ANSI.sub("", result.stdout)
+    assert "--worlds" in text
+    assert "--world-ms" in text
+
+
 def test_data_commands_document_their_options() -> None:
     replays = runner.invoke(app, ["fetch-replays", "--help"])
     assert replays.exit_code == 0

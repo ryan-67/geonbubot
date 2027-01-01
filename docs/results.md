@@ -1,5 +1,9 @@
 # Local evaluation
 
+Worker counts are written next to a result when the run recorded them.
+Older Foul Play rows below do not record a worker count. The live default
+is now 4 worlds at 800 ms. A 12 × 400 ms search is legacy.
+
 Date: 2026-12-16. This table is a 0 ms search run of 20 games. The
 checkpoint file has since been replaced by the behavior-cloning fit described
 in `docs/model-card.md` (80,745 rows, holdout top-1 0.2018, holdout top-3
@@ -978,15 +982,15 @@ games or 200-game readiness gates were run.
 
 [Game results in play order](results/joint-sets-confirm.csv)
 
-| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s |
-| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| `c62f33f` control | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 96.0 | 2.445 | 2.967 |
-| `c62f33f` joint sets | Foul Play | 100 | 57 | 43 | 0.570 | 0.472–0.663 | 102.2 | 2.440 | 2.921 |
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s | Workers |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| `c62f33f` control, legacy 12 × 400 ms | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 96.0 | 2.445 | 2.967 | 4 |
+| `c62f33f` joint sets, legacy 12 × 400 ms | Foul Play | 100 | 57 | 43 | 0.570 | 0.472–0.663 | 102.2 | 2.440 | 2.921 | 4 |
 
 A single session alternated control then joint sets, then the reverse on
 the next pair, 100 times, one game at a time, against one external Foul
 Play process at `8f541f80` with `--search-time-ms 800 --search-parallelism
-2 --search-threads 1`. Both arms used 12 worlds at 400 ms and the same
+2 --search-threads 1`. Both arms used the legacy 12 worlds at 400 ms and the same
 four-worker pool. There were no ties or unfinished games. Joint sets won
 9 more games than the control. The mean of each game's p95 decision time
 did not rise. The pre-registered gate was at least 8 extra wins with no
@@ -1043,7 +1047,15 @@ p069, p083, p085, p086, p089, p104, p107, p124, p128, p130, and p133.
 The opponent identity or faint status changed on p020 (Raichu to
 Latios-Mega), p083 (Darkrai still up to fainted), and p086 (Mewtwo still
 up to fainted). Every position's battle tag changed from the synthetic
-tag to the recorded tag.
+tag to the recorded tag. A later fix keeps an opponent switch that has
+no `[from]` tag, so p083 now ends on Accelgor and p086 now ends on
+Pangoro. A later boundary stops at the first replacement switch after
+`|upkeep|`, so those opponent replacements stay hidden. The recomputed
+joint-oracle labels are `electivire` for p083 and `azelf` for p086.
+Each oracle row stores a fingerprint of the rebuilt state and the
+sampler mode. `--limit` recomputes only the requested positions and
+keeps the other current rows. A non-joint sweep fails until
+`oracle.jsonl` is regenerated with current fingerprints.
 
 `data/suite/oracle-joint.jsonl` regenerates the majority oracle with
 joint sets, 24 worlds at 4000 ms, and three seeds. 37 of 150 oracle
@@ -1072,18 +1084,78 @@ Visit share agreed less often than the score average on every shape.
 
 [Budget games in play order](results/budget-4x800.csv) · [Main confirmation in play order](results/main-confirm-100.csv)
 
-| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s |
-| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| 12 × 400 ms | Foul Play | 100 | 45 | 55 | 0.450 | 0.356–0.548 | 86.8 | 2.046 | 2.206 |
-| 4 × 800 ms | Foul Play | 100 | 58 | 42 | 0.580 | 0.482–0.672 | 76.8 | 1.180 | 1.287 |
-| `main` joint sets, 12 × 400 ms | Foul Play | 100 | 46 | 54 | 0.460 | 0.366–0.557 | 98.0 | 2.045 | 2.230 |
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s | Workers |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| legacy 12 × 400 ms | Foul Play | 100 | 45 | 55 | 0.450 | 0.356–0.548 | 86.8 | 2.046 | 2.206 | 4 |
+| 4 × 800 ms | Foul Play | 100 | 58 | 42 | 0.580 | 0.482–0.672 | 76.8 | 1.180 | 1.287 | 4 |
+| `main` joint sets, legacy 12 × 400 ms | Foul Play | 100 | 46 | 54 | 0.460 | 0.366–0.557 | 98.0 | 2.045 | 2.230 | 4 |
 
 The budget session alternated 12 × 400 ms and 4 × 800 ms, one game at a
 time, with joint sets on, against Foul Play at `8f541f80` with
 `--search-time-ms 800 --search-parallelism 2 --search-threads 1`.
 4 × 800 ms won 13 more games, and its mean game p95 decision time was
-lower. The gate was at least 8 extra wins with no p95 regression, so
-live search is now 4 worlds at 800 ms. The separate 100-game
+lower. The two-proportion comparison of 58-42 against 45-55 is p≈0.066.
+Both arms used a four-worker pool. The gate was at least 8 extra wins
+with no p95 regression, so live search is now 4 worlds at 800 ms. The separate 100-game
 confirmation of `main` went 46-54. That does not hold above 0.55, so the
 earlier 57-43 remains competitive with Foul Play and is not a claim that
 this build beats it. No public ladder games were played.
+
+## Live 4 × 800 ms confirmation and two-worker parity
+
+[Confirmation games](results/main-4x800-confirm.csv) · [Two-worker games](results/parity-2workers.csv)
+
+| Build | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s | Workers |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| `f5e0812` live 4 × 800 ms | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 79.7 | 1.188 | 1.292 | 4 |
+| 4 × 800 ms, two workers | Foul Play | 100 | 49 | 51 | 0.490 | 0.394–0.587 | 91.3 | 2.109 | 2.213 | 2 |
+
+Both sessions played `gen6randombattle` against external Foul Play at
+`8f541f80` with `--search-time-ms 800 --search-parallelism 2
+--search-threads 1`, one game at a time, with joint sets on. The live
+confirmation used the default four-worker pool. The parity arm kept
+4 worlds at 800 ms and used two workers, so each decision took two
+waves. The two-worker arm went 49-51, one win from the four-worker
+confirmation, and its decision times were higher. It is not much weaker
+on wins. It is a compute-matched result only in worker count: Foul Play
+used two search processes, and this arm used two search workers. No
+public ladder games were played.
+
+## Time scaling, not compute-matched
+
+[4 × 1600 ms games](results/scale-4x1600.csv) · [4 × 3200 ms games](results/scale-4x3200.csv)
+
+| Search | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s | Workers |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 4 × 800 ms | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 79.7 | 1.188 | 1.292 | 4 |
+| 4 × 1600 ms | Foul Play | 100 | 53 | 47 | 0.530 | 0.433–0.625 | 92.4 | 2.145 | 2.267 | 4 |
+| 4 × 3200 ms | Foul Play | 100 | 44 | 56 | 0.440 | 0.347–0.538 | 164.8 | 4.114 | 4.395 | 4 |
+
+The 4 × 800 ms row reuses the live confirmation above. The longer arms
+kept 4 worlds and the default four-worker pool, and only increased the
+time per world. Foul Play stayed at 800 ms, so these rows are not
+compute-matched. Win rate did not rise steadily with think time:
+0.480, then 0.530, then 0.440. Extra search time is not a reliable
+ladder lever on this sample. No public ladder games were played.
+
+## Draft PRs 22 and 24 on the joint oracle
+
+Both drafts conflict with current `main` in `player.py`, `cli.py`,
+`native.py`, and `test_cli.py`. The conflicts are the joint-set default
+and the search flags added after those branches. Local copies were
+merged onto this branch for measurement only. Neither draft branch was
+changed or pushed.
+
+The suite used 4 worlds at 800 ms, joint sets, and `oracle-joint.jsonl`.
+
+| Build | Agreement | p50 s | p95 s | Mean s |
+| --- | ---: | ---: | ---: | ---: |
+| current branch | 0.887 | 1.198 | 1.296 | 1.154 |
+| PR 22 local copy, `sample_teams` | 0.847 | 1.178 | 1.274 | 1.137 |
+| PR 24 local copy, `sample_teams` and identity evidence | 0.840 | 1.169 | 1.258 | 1.129 |
+
+PR 22 still adds hidden-team sampling that `main` does not have. PR 24
+still adds Mega and Illusion evidence plus the Shedinja HP and PP
+corrections. On this suite neither local copy agreed with the joint
+oracle as often as the current branch. No live screen was run after
+these suite results.
