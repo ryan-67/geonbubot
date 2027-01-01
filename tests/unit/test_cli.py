@@ -52,6 +52,8 @@ def test_league_exposes_the_search_budget() -> None:
     assert "local 12" in text
     assert "local 400" in text
     assert "--promotion" in text
+    assert "890" in text
+    assert "0.50" in text
 
 
 def test_data_commands_document_their_options() -> None:

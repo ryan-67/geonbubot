@@ -120,7 +120,9 @@ compared with the default weight vector on the same positions.
 A vector that passes the offline gate still does not become the live
 default until a Foul Play match passes the promotion rule in
 `docs/results.md`. That rule is an SPRT with `p0 = 0.50`, `p1 = 0.56`,
-likelihood `alpha = beta = 0.05`, and a cap of 890 games. The cap is
+likelihood `alpha = beta = 0.05`, and a cap of 890 games, plus a
+head-to-head Wilson upper bound against the champion of at least 0.50.
+The cap is
 the smallest simulated limit with realized `alpha <= 0.05` and
 `beta <= 0.10`. At that cap, 20,000 simulated matches gave:
 

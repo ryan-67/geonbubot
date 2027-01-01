@@ -143,6 +143,56 @@ def _request_active(request: object) -> Mapping[str, Any] | None:
     return None
 
 
+_PIVOT_MOVES = frozenset({"uturn", "voltswitch", "batonpass"})
+
+
+def _our_pivot_move(parts: list[str], side: str) -> bool:
+    if len(parts) < 4 or parts[1] != "move" or not parts[2].startswith(f"{side}a:"):
+        return False
+    return _norm(parts[3]) in _PIVOT_MOVES
+
+
+def _eject_trigger(line: str, side: str) -> bool:
+    """True for the public Eject Button trigger, not the later replacement."""
+    if "|switch|" in line or not line.startswith("|"):
+        return False
+    parts = line.split("|")
+    if len(parts) < 3 or not parts[2].startswith(f"{side}a:"):
+        return False
+    return "Eject Button" in line
+
+
+def _pivot_cutoff_index(lines: list[str], side: str, target: int) -> int | None:
+    """Index of our replacement switch after the last pivot event this turn."""
+    seen_turn = False
+    last_event = -1
+    for index, line in enumerate(lines):
+        if not line.startswith("|"):
+            continue
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] == "turn" and parts[2] == str(target):
+            seen_turn = True
+            continue
+        if not seen_turn:
+            continue
+        if len(parts) > 2 and parts[1] == "turn":
+            break
+        if _our_pivot_move(parts, side) or _eject_trigger(line, side):
+            last_event = index
+    if last_event < 0:
+        return None
+    for index in range(last_event + 1, len(lines)):
+        line = lines[index]
+        if not line.startswith("|"):
+            continue
+        parts = line.split("|")
+        if len(parts) > 2 and parts[1] == "turn":
+            break
+        if len(parts) > 2 and parts[1] == "switch" and parts[2].startswith(f"{side}a:"):
+            return index
+    return None
+
+
 def _request_active_fainted(request: object) -> bool:
     mon = _request_active(request)
     if mon is None:
@@ -177,11 +227,15 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
     seen_turn = False
     seen_faint = False
     replacement_phase = False
-    for line in protocol.splitlines():
+    protocol_lines = protocol.splitlines()
+    pivot_stop = _pivot_cutoff_index(protocol_lines, side, target) if pivot else None
+    for index, line in enumerate(protocol_lines):
         if not line.startswith("|"):
             continue
         parts = line.split("|")
         if len(parts) > 1 and parts[1] in {"win", "tie"}:
+            break
+        if pivot_stop is not None and index == pivot_stop:
             break
         # Both replacements are chosen before either is revealed. Once this
         # turn's upkeep has passed, the first switch with no [from] is a
@@ -195,18 +249,6 @@ def rebuild_position(row: Mapping[str, Any]) -> Battle:
             and len(parts) > 1
             and parts[1] == "switch"
             and "[from]" not in line
-        ):
-            break
-        # Real pivot switch-ins carry [from] U-turn, Volt Switch, or Baton
-        # Pass. After the target turn, the first switch of our active slot
-        # is that replacement, whether or not [from] is present. An
-        # opponent pivot stays on the other side and remains in the log.
-        if (
-            pivot
-            and seen_turn
-            and len(parts) > 2
-            and parts[1] == "switch"
-            and parts[2].startswith(f"{side}a:")
         ):
             break
         # A later turn is after this request, whether or not the

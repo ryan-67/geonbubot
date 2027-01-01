@@ -219,7 +219,11 @@ def run_league(
         # Kept so the cycle file can still print the old Wilson comparison.
         should_promote(head_interval, fp_interval, champion_fp)
         decision = sprt.decision if sprt is not None else "none"
-        promoted = league_promoted(mode=promotion, decision=decision)
+        promoted = league_promoted(
+            mode=promotion,
+            decision=decision,
+            head_to_head_high=head_interval.high,
+        )
         reports.append(
             IterationReport(
                 iteration=iteration,
