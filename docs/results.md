@@ -1120,3 +1120,42 @@ confirmation, and its decision times were higher. It is not much weaker
 on wins. It is a compute-matched result only in worker count: Foul Play
 used two search processes, and this arm used two search workers. No
 public ladder games were played.
+
+## Time scaling, not compute-matched
+
+[4 × 1600 ms games](results/scale-4x1600.csv) · [4 × 3200 ms games](results/scale-4x3200.csv)
+
+| Search | Opponent | Games | Wins | Losses | Win rate | Wilson 95% CI | Mean s/game | Mean game p50 s | Mean game p95 s | Workers |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 4 × 800 ms | Foul Play | 100 | 48 | 52 | 0.480 | 0.385–0.577 | 79.7 | 1.188 | 1.292 | 4 |
+| 4 × 1600 ms | Foul Play | 100 | 53 | 47 | 0.530 | 0.433–0.625 | 92.4 | 2.145 | 2.267 | 4 |
+| 4 × 3200 ms | Foul Play | 100 | 44 | 56 | 0.440 | 0.347–0.538 | 164.8 | 4.114 | 4.395 | 4 |
+
+The 4 × 800 ms row reuses the live confirmation above. The longer arms
+kept 4 worlds and the default four-worker pool, and only increased the
+time per world. Foul Play stayed at 800 ms, so these rows are not
+compute-matched. Win rate did not rise steadily with think time:
+0.480, then 0.530, then 0.440. Extra search time is not a reliable
+ladder lever on this sample. No public ladder games were played.
+
+## Draft PRs 22 and 24 on the joint oracle
+
+Both drafts conflict with current `main` in `player.py`, `cli.py`,
+`native.py`, and `test_cli.py`. The conflicts are the joint-set default
+and the search flags added after those branches. Local copies were
+merged onto this branch for measurement only. Neither draft branch was
+changed or pushed.
+
+The suite used 4 worlds at 800 ms, joint sets, and `oracle-joint.jsonl`.
+
+| Build | Agreement | p50 s | p95 s | Mean s |
+| --- | ---: | ---: | ---: | ---: |
+| current branch | 0.887 | 1.198 | 1.296 | 1.154 |
+| PR 22 local copy, `sample_teams` | 0.847 | 1.178 | 1.274 | 1.137 |
+| PR 24 local copy, `sample_teams` and identity evidence | 0.840 | 1.169 | 1.258 | 1.129 |
+
+PR 22 still adds hidden-team sampling that `main` does not have. PR 24
+still adds Mega and Illusion evidence plus the Shedinja HP and PP
+corrections. On this suite neither local copy agreed with the joint
+oracle as often as the current branch. No live screen was run after
+these suite results.
