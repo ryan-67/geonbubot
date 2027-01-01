@@ -30,6 +30,9 @@ SUITE_SIZE = 150
 ORACLE_WORLDS = 24
 ORACLE_WORLD_MS = 4000
 ORACLE_SEEDS = 3
+# The unit-test CI job does not install poke-engine. The oracle was built
+# with this gen6 build, so a missing install still fingerprints that version.
+PINNED_POKE_ENGINE = "0.0.48"
 
 # Named arms. Wall time depends on the worker count; the sweep records it.
 ARMS: dict[str, tuple[int, int]] = {
@@ -253,8 +256,13 @@ def snapshot_hash(snapshot: RandbatsSnapshot | None = None) -> str:
 
 
 def poke_engine_version() -> str:
-    """Installed poke-engine distribution version."""
-    return importlib.metadata.version("poke-engine")
+    """Installed poke-engine version, or the pin used to build the oracle."""
+    for name in ("poke-engine", "poke_engine"):
+        try:
+            return importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return PINNED_POKE_ENGINE
 
 
 def position_fingerprint(row: Mapping[str, Any], *, joint_sets: bool) -> str:

@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+import json
 from pathlib import Path
 
+import pytest
+
 from geonbubot.eval.budget_suite import (
+    PINNED_POKE_ENGINE,
     load_suite,
     majority_move,
+    poke_engine_version,
     position_fingerprint,
     rebuild_position,
     retained_oracle_rows,
@@ -112,7 +118,7 @@ def test_limit_does_not_drop_other_current_oracle_rows() -> None:
     path = SUITE.parent / "oracle-joint.jsonl"
     for line in path.read_text().splitlines():
         if line.strip():
-            oracle.append(__import__("json").loads(line))
+            oracle.append(json.loads(line))
     kept = retained_oracle_rows(suite, oracle, joint_sets=True)
     kept_ids = {row["id"] for row in kept}
     assert "p000" in kept_ids
@@ -128,6 +134,36 @@ def test_stale_oracle_fingerprint_is_not_current() -> None:
     stale = {"id": "p083", "oracle": "electivire", "fingerprint": "before-replay-fix"}
     assert stale["fingerprint"] != current
     assert position_fingerprint(row, joint_sets=False) != current
+
+
+def test_missing_poke_engine_metadata_uses_the_pinned_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert poke_engine_version() == PINNED_POKE_ENGINE
+    row = next(item for item in load_suite(SUITE) if item["id"] == "p000")
+    stored = None
+    for line in (SUITE.parent / "oracle-joint.jsonl").read_text().splitlines():
+        item = json.loads(line)
+        if item.get("id") == "p000":
+            stored = item.get("fingerprint")
+            break
+    assert stored == position_fingerprint(row, joint_sets=True)
+
+
+def test_changing_the_engine_version_changes_the_fingerprint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = next(item for item in load_suite(SUITE) if item["id"] == "p000")
+    current = position_fingerprint(row, joint_sets=True)
+    monkeypatch.setattr(
+        "geonbubot.eval.budget_suite.poke_engine_version",
+        lambda: "0.0.0",
+    )
+    assert position_fingerprint(row, joint_sets=True) != current
 
 
 def test_changing_the_replay_cutoff_changes_the_fingerprint() -> None:
