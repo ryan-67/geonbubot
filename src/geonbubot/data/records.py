@@ -22,7 +22,7 @@ _SIDE_LINE = frozenset({"-sidestart", "-sideend", "-swapsideconditions"})
 _JOIN = re.compile(r"^(\|[jlJL]\|)(.+)$")
 _NICK = re.compile(r"^(\|[nN]\|)(.+)$")
 _RENAME = re.compile(r"^(\|name\|)([^|]*)\|([^|]*)(.*)$")
-_HASHED = re.compile(r"^[0-9a-f]{12}$")
+SCRUBBER_VERSION = 1
 _CHAT = re.compile(r"^(\|c\|)([^|]+)(\|.*)$")
 _CHAT_AT = re.compile(r"^(\|c:\|[^|]*\|)([^|]+)(\|.*)$")
 _CHAT_WORD = re.compile(r"^(\|chat\|)([^|]+)(\|.*)$")
@@ -37,15 +37,16 @@ def record_id(battle_tag: str) -> str:
 
 
 def canonical_name(name: str) -> str:
-    """Drop a leading space and Showdown rank symbol."""
-    return name.lstrip(_RANK)
+    """Showdown userid: strip rank and a trailing @!, then keep [a-z0-9]."""
+    bare = name.lstrip(_RANK)
+    if bare.endswith("@!"):
+        bare = bare[:-2]
+    return "".join(ch for ch in bare.lower() if ch.isalnum())
 
 
 def hash_name(name: str) -> str:
-    """Short hash of a Showdown username. An existing hash is left unchanged."""
+    """Short hash of a Showdown username."""
     bare = canonical_name(name)
-    if _HASHED.fullmatch(bare):
-        return bare
     digest = hashlib.sha256(f"{_NAME_SALT}{bare}".encode()).hexdigest()
     return digest[:12]
 
@@ -71,9 +72,14 @@ def scrub_protocol(log: str) -> str:
                 f"{hash_name(rename.group(3))}{rename.group(4)}"
             )
             continue
-        joined = _JOIN.match(line) or _NICK.match(line)
+        joined = _JOIN.match(line)
         if joined is not None:
             lines.append(f"{joined.group(1)}{hash_name(joined.group(2))}")
+            continue
+        nick = _NICK.match(line)
+        if nick is not None:
+            head, sep, tail = nick.group(2).partition("|")
+            lines.append(f"{nick.group(1)}{hash_name(head)}{sep}{tail}")
             continue
         chat = _CHAT.match(line) or _CHAT_AT.match(line) or _CHAT_WORD.match(line)
         if chat is not None:
@@ -99,9 +105,7 @@ def _account_names(lines: list[str]) -> list[str]:
     for line in lines:
         player = _PLAYER.match(line)
         if player is not None and player.group(2):
-            bare = canonical_name(player.group(2))
-            if not _HASHED.fullmatch(bare):
-                names.append(bare)
+            names.append(canonical_name(player.group(2)))
     # Longest first so a short name does not clip a longer one.
     return sorted(set(names), key=len, reverse=True)
 
@@ -147,11 +151,25 @@ def scrub_request(request: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def scrub_record(payload: dict[str, Any]) -> dict[str, Any]:
+    """Scrub a record once. A record that already carries this scrubber version is unchanged."""
+    if payload.get("scrubbed") is True and payload.get("scrubber") == SCRUBBER_VERSION:
+        return payload
+    cleaned = dict(payload)
+    protocol = cleaned.get("protocol")
+    if isinstance(protocol, str) and protocol:
+        cleaned["protocol"] = scrub_protocol(protocol)
+    cleaned["scrubbed"] = True
+    cleaned["scrubber"] = SCRUBBER_VERSION
+    return cleaned
+
+
 def write_record(directory: Path, payload: dict[str, Any]) -> Path:
-    """Write one finished game. ``payload`` must already be scrubbed."""
+    """Write one finished game. The protocol is scrubbed unless the record is already marked."""
     directory.mkdir(parents=True, exist_ok=True)
-    tag = str(payload.get("battle", ""))
-    side = str(payload.get("side") or "side")
+    cleaned = scrub_record(payload)
+    tag = str(cleaned.get("battle", ""))
+    side = str(cleaned.get("side") or "side")
     path = directory / f"{record_id(tag)}-{side}.json"
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(cleaned, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path

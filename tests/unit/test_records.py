@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from geonbubot.data.records import hash_name, record_id, scrub_protocol, scrub_request, write_record
+from geonbubot.data.records import (
+    hash_name,
+    record_id,
+    scrub_protocol,
+    scrub_record,
+    scrub_request,
+    write_record,
+)
 from geonbubot.eval.elo import wilson_interval
 from geonbubot.train.league import should_promote
 
@@ -89,9 +96,46 @@ def test_rename_line_hashes_both_name_fields() -> None:
 
 
 def test_scrubber_does_not_rehash_an_existing_hash() -> None:
-    once = scrub_protocol("|player|p1|Alice|1|\n|win|Alice\n|j|Alice")
-    assert scrub_protocol(once) == once
-    assert hash_name(hash_name("Alice")) == hash_name("Alice")
+    record = {
+        "battle": "battle-gen6randombattle-1",
+        "side": "p1",
+        "protocol": "|player|p1|Alice|1|\n|win|Alice\n|j|Alice",
+    }
+    once = scrub_record(record)
+    assert scrub_record(once) == once
+    assert once["scrubbed"] is True
+
+
+def test_hex_username_is_hashed_on_account_lines() -> None:
+    name = "12ab34cd56ef"
+    log = "\n".join(
+        [
+            f"|player|p1|{name}|1|",
+            f"|win|{name}",
+            f"|j|{name}",
+            f"|-sidestart|p1: {name}|move: Stealth Rock",
+            f"|c|{name}|hi",
+            f"|title|{name} vs Bob",
+            f"|inactive|{name} has 150 seconds left.",
+            f"|name|{name}|oldid",
+        ]
+    )
+    scrubbed = scrub_protocol(log)
+    assert name not in scrubbed
+    hashed = hash_name(name)
+    assert scrubbed.splitlines()[0] == f"|player|p1|{hashed}|1|"
+    assert scrubbed.splitlines()[1] == f"|win|{hashed}"
+    assert scrubbed.splitlines()[2] == f"|j|{hashed}"
+    assert f"p1: {hashed}" in scrubbed
+    assert scrubbed.splitlines()[4].startswith(f"|c|{hashed}|")
+    assert hashed in scrubbed.splitlines()[5]
+    assert hashed in scrubbed.splitlines()[6]
+    assert scrubbed.splitlines()[7] == f"|name|{hashed}|{hash_name('oldid')}"
+
+
+def test_display_name_userid_and_staff_suffix_share_a_hash() -> None:
+    assert hash_name("Alice") == hash_name("alice") == hash_name("Alice@!")
+    assert hash_name("+Alice") == hash_name("Alice")
 
 
 def test_request_drops_the_side_name() -> None:
