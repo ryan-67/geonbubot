@@ -374,6 +374,7 @@ def search_position(
     joint_sets: bool = False,
     seed_turn: bool = False,
     visit_share: bool = False,
+    action_belief: bool = False,
 ) -> tuple[str, float, dict[tuple[str, bool], int]]:
     """Search one position. Returns the move key, seconds, and visit map."""
     battle = rebuild_position(row)
@@ -391,6 +392,7 @@ def search_position(
         joint_sets=joint_sets,
         seed_turn=seed_turn,
         visit_share=visit_share,
+        action_belief=action_belief,
     )
     elapsed = time.perf_counter() - started
     visit_map = visits[0] if visits else {}

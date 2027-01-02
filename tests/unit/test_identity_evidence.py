@@ -6,10 +6,10 @@ import logging
 from types import SimpleNamespace
 
 import pytest
-from poke_env.battle import Battle
+from poke_env.battle import Battle, Move
 
 from geonbubot.belief.illusion import original_items, repair_illusion
-from geonbubot.data.sets import RandbatsSnapshot, load_sets
+from geonbubot.data.sets import RandbatsSnapshot, load_sets, normalize_name
 from geonbubot.engine.native import _completed_moves, _world_plans
 
 
@@ -150,7 +150,9 @@ def test_every_snapshot_move_has_positive_starting_pp(snapshot: RandbatsSnapshot
     names.update(move for rows in snapshot.full.values() for row in rows for move in row.moves)
     assert names
     for name in sorted(names):
-        pp = _initial_pp(name)
+        move_id = normalize_name(name)
+        pp = _initial_pp(move_id)
+        assert pp == Move(move_id, gen=6).max_pp
         assert isinstance(pp, int) and pp > 0
 
 

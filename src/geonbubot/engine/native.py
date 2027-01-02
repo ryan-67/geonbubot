@@ -233,6 +233,7 @@ def mcts_pick(
     seed_turn: bool = False,
     visit_share: bool = False,
     identity_evidence: bool = False,
+    action_belief: bool = False,
 ) -> tuple[str, bool] | None:
     """Search several belief worlds and return ``(id, mega)``.
 
@@ -256,6 +257,8 @@ def mcts_pick(
         seed_turn=seed_turn,
         identity_evidence=identity_evidence,
     )
+    if action_belief:
+        plans = _reuse_particles(battle, plans, target)
     each = (
         max(50, world_ms)
         if pool is not None and search_ms >= 1000
@@ -263,6 +266,7 @@ def mcts_pick(
     )
     jobs: list[tuple[object, float]] = []
     parsed = _parse_turn(battle)
+    kept_particles: list[tuple[float, dict[int, FullSet]]] = []
     for role, weight, salt, sampled in plans:
         try:
             state = _state(
@@ -279,7 +283,13 @@ def mcts_pick(
             )
         except (TypeError, ValueError, RuntimeError, AttributeError):
             continue
+        if action_belief:
+            weight = _belief_weight(state, weight, parsed.opp_last_move)
+            kept_particles.append((weight, sampled))
         jobs.append((state, weight))
+    if action_belief and jobs:
+        jobs = _normalize_jobs(jobs)
+        _remember_particles(battle, kept_particles)
     if switch_prior and jobs:
         _apply_switch_prior(jobs, battle)
     if not jobs:
@@ -425,6 +435,81 @@ def _expand_worlds(
     for role, _weight in raw:
         copies[role] = copies.get(role, 0) + 1
     return [(role, weight / copies[role], index) for index, (role, weight) in enumerate(raw)]
+
+
+_PARTICLES: dict[str, list[tuple[float, dict[int, FullSet]]]] = {}
+
+
+def _belief_weight(state: object, weight: float, observed: str) -> float:
+    """Scale a world by the prior probability of the opponent's last action."""
+    from geonbubot.belief.actions import opponent_action_prior
+
+    if not observed:
+        return weight
+    prior = opponent_action_prior(state)
+    likelihood = prior.get((observed, False), 0.0) + prior.get((observed, True), 0.0)
+    return weight * max(likelihood, 0.02)
+
+
+def _normalize_jobs(jobs: list[tuple[object, float]]) -> list[tuple[object, float]]:
+    total = sum(weight for _state, weight in jobs)
+    if total <= 0:
+        return jobs
+    return [(state, weight / total) for state, weight in jobs]
+
+
+def _reuse_particles(
+    battle: object,
+    fresh: list[tuple[str | None, float, int, dict[int, FullSet]]],
+    worlds: int,
+) -> list[tuple[str | None, float, int, dict[int, FullSet]]]:
+    """Keep last turn's consistent samples and fill any gap from a fresh draw."""
+    carried = carried_particles(battle)
+    if not carried:
+        return fresh
+    plans: list[tuple[str | None, float, int, dict[int, FullSet]]] = [
+        (None, weight, salt, sampled) for salt, (weight, sampled) in enumerate(carried[:worlds])
+    ]
+    for role, weight, salt, sampled in fresh:
+        if len(plans) >= worlds:
+            break
+        plans.append((role, weight, salt + len(carried), sampled))
+    total = sum(weight for _role, weight, _salt, _sampled in plans)
+    if total <= 0:
+        return fresh
+    return [(role, weight / total, salt, sampled) for role, weight, salt, sampled in plans]
+
+
+def _remember_particles(battle: object, particles: list[tuple[float, dict[int, FullSet]]]) -> None:
+    tag = str(getattr(battle, "battle_tag", "") or "")
+    if tag:
+        _PARTICLES[tag] = particles
+
+
+def carried_particles(battle: object) -> list[tuple[float, dict[int, FullSet]]]:
+    """Particles kept from the previous turn, after dropping contradicted worlds."""
+    from geonbubot.belief.particles import particle_consistent, species_key
+
+    tag = str(getattr(battle, "battle_tag", "") or "")
+    stored = _PARTICLES.get(tag, [])
+    if not stored:
+        return []
+    team = getattr(battle, "opponent_team", {}) or {}
+    live = {id(mon): species_key(mon) for mon in team.values()} if isinstance(team, dict) else {}
+    active = getattr(battle, "opponent_active_pokemon", None)
+    if active is not None:
+        live[id(active)] = species_key(active)
+    kept: list[tuple[float, dict[int, FullSet]]] = []
+    for weight, sampled in stored:
+        if any(key not in live for key in sampled):
+            continue
+        by_species = {live[key]: drawn for key, drawn in sampled.items()}
+        if particle_consistent(by_species, battle):
+            kept.append((weight, sampled))
+    total = sum(weight for weight, _sampled in kept)
+    if total <= 0:
+        return []
+    return [(weight / total, sampled) for weight, sampled in kept]
 
 
 def _sample_seed(battle: object, key: str, seed_turn: bool) -> str:

@@ -66,6 +66,7 @@ class GeonbuPlayer(Player):
         pool_workers: int | None = None,
         joint_sets: bool = True,
         identity_evidence: bool = False,
+        action_belief: bool = False,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -82,6 +83,7 @@ class GeonbuPlayer(Player):
         self.hidden_teams = False
         self.joint_sets = joint_sets
         self.identity_evidence = identity_evidence
+        self.action_belief = action_belief
         self.switch_prior = False
         self.early_hazard = False
         self.hazard_stay = False
@@ -154,6 +156,7 @@ class GeonbuPlayer(Player):
             hidden_teams=self.hidden_teams,
             joint_sets=self.joint_sets,
             identity_evidence=self.identity_evidence,
+            action_belief=self.action_belief,
             switch_prior=self.switch_prior,
             visits_record=visits,
             setup_weight=0.0,
